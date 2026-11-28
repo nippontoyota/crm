@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  CAC
+  SALES_OFFICER
+  MARKETING_AGENT
+}
+
+enum LeadStatus {
+  FRESH
+  PENDING
+  QUALIFIED
+  LOST
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  name               String
+  email              String    @unique
+  phone              String?
+  employeeCode       String?   @unique
+  role               Role
+  passwordHash       String
+  isActive           Boolean   @default(true)
+  lastLoginAt        DateTime?
+  /// Used for round-robin lead distribution among CAC users.
+  lastLeadAssignedAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  createdById  String?
+  createdBy    User?   @relation("CreatedUsers", fields: [createdById], references: [id], onDelete: SetNull)
+  createdUsers User[]  @relation("CreatedUsers")
+
+  cacLeads       Lead[]         @relation("CacLeads")
+  soLeads        Lead[]         @relation("SoLeads")
+  createdLeads   Lead[]         @relation("CreatedLeads")
+  leadActivities LeadActivity[]
+  uploads        LeadUpload[]
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  city      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  users     User[]
+  leads     Lead[]
+}
+
+model CarModel {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  variants  Variant[]
+  leads     Lead[]
+}
+
+model Variant {
+  id        String   @id @default(cuid())
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  modelId   String
+  model     CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  leads     Lead[]
+
+  @@unique([modelId, name])
+}
+
+/// Keys used by external sources (Meta, CarWale, CarDekho...) to push leads via the API.
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String
+  source     String
+  keyHash    String    @unique
+  prefix     String
+  isActive   Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model LeadUpload {
+  id           String   @id @default(cuid())
+  fileName     String
+  mode         String
+  totalRows    Int
+  created      Int
+  failed       Int
+  createdAt    DateTime @default(now())
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  leads        Lead[]
+}
+
+model Lead {
+  id           Int        @id @default(autoincrement())
+  name         String
+  phone        String
+  email        String?
+  city         String?
+  source       String
+  sourceRef    String?
+  campaign     String?
+  /// Free text that came with the enquiry (from the source, the uploader or the marketing agent).
+  enquiryNote  String?
+  status       LeadStatus @default(FRESH)
+  duplicateOfId Int?
+
+  cacId          String?
+  cac            User?     @relation("CacLeads", fields: [cacId], references: [id], onDelete: SetNull)
+  assignedAt     DateTime?
+  salesOfficerId String?
+  salesOfficer   User?     @relation("SoLeads", fields: [salesOfficerId], references: [id], onDelete: SetNull)
+  branchId       String?
+  branch         Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  createdById    String?
+  createdBy      User?     @relation("CreatedLeads", fields: [createdById], references: [id], onDelete: SetNull)
+  uploadId       String?
+  upload         LeadUpload? @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+
+  nextFollowUpAt DateTime?
+  lastActionAt   DateTime?
+  pendingReason  String?
+  lostReason     String?
+  lostDetail     String?
+  lastRemarks    String?
+
+  // Qualification
+  modelId          String?
+  model            CarModel? @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  variantId        String?
+  variant          Variant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  customerProfile  String?
+  leadCategory     String?
+  customerLocation String?
+  nearestRto       String?
+  purchasePlan     String?
+  finance          String?
+  testDriveType    String?
+  tradeIn          String?
+  tradeInMake      String?
+  tradeInModel     String?
+  tradeInYear      Int?
+  tradeInKm        Int?
+  tradeInOwnership String?
+  qualifiedAt      DateTime?
+
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  activities LeadActivity[]
+
+  @@index([cacId, status])
+  @@index([salesOfficerId])
+  @@index([phone])
+  @@index([nextFollowUpAt])
+}
+
+model LeadActivity {
+  id             String    @id @default(cuid())
+  leadId         Int
+  lead           Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// CREATED | ASSIGNED | PENDING | LOST | QUALIFIED
+  type           String
+  reason         String?
+  detail         String?
+  remarks        String?
+  nextFollowUpAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([leadId, createdAt])
+}

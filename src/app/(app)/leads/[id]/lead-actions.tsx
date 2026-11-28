@@ -1,0 +1,137 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { ChoiceGroup, Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
+import { LOST_DETAIL_PROMPT, LOST_REASONS, PENDING_REASONS } from "@/lib/lead-options";
+import type { QualifiedOptions } from "@/lib/lead-form-options";
+import { markLost, markPending, markQualified } from "../actions";
+import { QualifiedFields, type QualifiedDefaults } from "../qualified-fields";
+
+type Kind = "qualified" | "pending" | "lost";
+
+function useDone(state: FormState, onDone: (m?: string) => void) {
+  useEffect(() => {
+    if (state?.ok) onDone(state.message);
+  }, [state, onDone]);
+}
+
+function QualifiedForm({ leadId, options, defaults, today, onDone }: {
+  leadId: number; options: QualifiedOptions; defaults: QualifiedDefaults; today: string; onDone: (m?: string) => void;
+}) {
+  const [state, action, pending] = useActionState<FormState, FormData>(markQualified, undefined);
+  useDone(state, onDone);
+  const hasErrors = !!state?.fieldErrors && Object.keys(state.fieldErrors).length > 0;
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <input type="hidden" name="leadId" value={leadId} />
+        <FormError message={state?.error ?? (hasErrors ? "Please fill in the highlighted fields." : undefined)} />
+        <QualifiedFields options={options} errors={state?.fieldErrors} defaults={defaults} today={today} />
+      </div>
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Qualified" />
+    </form>
+  );
+}
+
+function PendingForm({ leadId, today, onDone }: { leadId: number; today: string; onDone: (m?: string) => void }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(markPending, undefined);
+  useDone(state, onDone);
+  const fe = state?.fieldErrors ?? {};
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
+      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <input type="hidden" name="leadId" value={leadId} />
+        <FormError message={state?.error} />
+        <Field label="Reason" name="reason" error={fe.reason} required>
+          <ChoiceGroup name="reason" options={PENDING_REASONS} columns={2} />
+        </Field>
+        <Field label="Remarks" name="remarks" error={fe.remarks}>
+          <textarea id="remarks" name="remarks" rows={4} className="input" />
+        </Field>
+        <Field label="Next follow-up date" name="nextFollowUp" error={fe.nextFollowUp} required>
+          <input id="nextFollowUp" name="nextFollowUp" type="date" min={today} className="input" />
+        </Field>
+      </div>
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Pending" />
+    </form>
+  );
+}
+
+function LostForm({ leadId, onDone }: { leadId: number; onDone: (m?: string) => void }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(markLost, undefined);
+  const [reason, setReason] = useState("");
+  useDone(state, onDone);
+  const fe = state?.fieldErrors ?? {};
+  const prompt = LOST_DETAIL_PROMPT[reason as keyof typeof LOST_DETAIL_PROMPT];
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
+      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <input type="hidden" name="leadId" value={leadId} />
+        <FormError message={state?.error} />
+        <Field label="Reason" name="reason" error={fe.reason} required>
+          <ChoiceGroup name="reason" options={LOST_REASONS} value={reason} onChange={setReason} columns={2} />
+        </Field>
+        {prompt && (
+          <Field label={prompt} name="detail" error={fe.detail} required>
+            <input id="detail" name="detail" className="input" placeholder={reason === "Lost to competition" ? "e.g. Hyundai Creta" : "Dealer name"} />
+          </Field>
+        )}
+        <Field label="Remarks" name="remarks" error={fe.remarks}>
+          <textarea id="remarks" name="remarks" rows={4} className="input" />
+        </Field>
+      </div>
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Lost" />
+    </form>
+  );
+}
+
+export function LeadActions({
+  leadId, leadName, options, defaults, today, showQualified = true,
+}: { leadId: number; leadName: string; options: QualifiedOptions; defaults: QualifiedDefaults; today: string; showQualified?: boolean }) {
+  const [open, setOpen] = useState<Kind | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const router = useRouter();
+  const done = (m?: string) => {
+    setOpen(null);
+    if (m) {
+      setToast(m);
+      router.refresh();
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {showQualified && (
+          <button onClick={() => setOpen("qualified")} className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-emerald-700">
+            <CheckCircle2 size={16} /> Qualified
+          </button>
+        )}
+        <button onClick={() => setOpen("pending")} className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-amber-600">
+          <Clock size={16} /> Pending
+        </button>
+        <button onClick={() => setOpen("lost")} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-red-600 shadow-xs hover:bg-red-50">
+          <XCircle size={16} /> Lost
+        </button>
+      </div>
+      {open === "qualified" && (
+        <Drawer title="Mark as Qualified" subtitle={leadName} onClose={() => setOpen(null)} wide>
+          <QualifiedForm leadId={leadId} options={options} defaults={defaults} today={today} onDone={done} />
+        </Drawer>
+      )}
+      {open === "pending" && (
+        <Drawer title="Mark as Pending" subtitle={leadName} onClose={() => setOpen(null)}>
+          <PendingForm leadId={leadId} today={today} onDone={done} />
+        </Drawer>
+      )}
+      {open === "lost" && (
+        <Drawer title="Mark as Lost" subtitle={leadName} onClose={() => setOpen(null)}>
+          <LostForm leadId={leadId} onDone={done} />
+        </Drawer>
+      )}
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
+    </>
+  );
+}

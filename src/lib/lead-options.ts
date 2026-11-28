@@ -1,0 +1,86 @@
+import type { LeadStatus } from "@prisma/client";
+
+export const LEAD_SOURCES = [
+  "Meta",
+  "CarWale",
+  "CarDekho",
+  "Google",
+  "Website",
+  "Walk-in",
+  "Referral",
+  "Excel Upload",
+  "Marketing Agent",
+  "CAC",
+  "Other",
+] as const;
+
+export const LOST_REASONS = [
+  "Invalid Number",
+  "Wrong Number",
+  "Just enquired",
+  "Service",
+  "Used car",
+  "No Response",
+  "Mock Call",
+  "Plan Dropped",
+  "Existing Enq",
+  "Duplicate Lead",
+  "Not interested",
+  "Did not enquire",
+  "Lost to co-dealer",
+  "Lost to competition",
+  "Low Budget",
+  "Out of Territory",
+  "Not Eligible",
+  "Job Enquiry",
+] as const;
+
+/** Lost reasons that need an extra typed detail, with the question to ask. */
+export const LOST_DETAIL_PROMPT: Partial<Record<(typeof LOST_REASONS)[number], string>> = {
+  "Lost to co-dealer": "Which dealer?",
+  "Lost to competition": "Which brand & model?",
+};
+
+export const PENDING_REASONS = [
+  "RNR",
+  "DND",
+  "Not Reachable",
+  "Switched Off",
+  "Busy",
+  "Disconnecting the call",
+  "Temporary out of Service",
+  "Call me back",
+  "Incoming call facility not available",
+  "Out of Network",
+  "Plan Postponed",
+] as const;
+
+export const CUSTOMER_PROFILES = ["Salaried", "Business", "Self Employed", "Doctor", "Govt Employee"] as const;
+export const LEAD_CATEGORIES = ["Hot", "Warm", "Cold"] as const;
+export const PURCHASE_PLANS = ["Immediate", "1-2 Months", "2-3 Months", "3+ Months"] as const;
+export const FINANCE_OPTIONS = ["Inhouse", "Out-House", "Cash"] as const;
+export const TEST_DRIVE_TYPES = ["Home Test Drive", "Showroom Visit", "Not Required"] as const;
+export const TRADE_IN_OPTIONS = ["Yes", "Additional", "First Time"] as const;
+export const OWNERSHIP_TYPES = ["1st Owner", "2nd Owner", "3rd Owner", "4th Owner or more"] as const;
+
+export const STATUS_LABELS: Record<LeadStatus, string> = {
+  FRESH: "Fresh",
+  PENDING: "Pending",
+  QUALIFIED: "Qualified",
+  LOST: "Lost",
+};
+
+export const STATUS_BADGE: Record<LeadStatus, string> = {
+  FRESH: "bg-sky-50 text-sky-700 ring-sky-200",
+  PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
+  QUALIFIED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  LOST: "bg-slate-100 text-slate-600 ring-slate-200",
+};
+
+export const CATEGORY_BADGE: Record<string, string> = {
+  Hot: "bg-red-50 text-red-700 ring-red-200",
+  Warm: "bg-orange-50 text-orange-700 ring-orange-200",
+  Cold: "bg-blue-50 text-blue-700 ring-blue-200",
+};
+
+export const leadNo = (id: number) => `L-${String(id).padStart(5, "0")}`;

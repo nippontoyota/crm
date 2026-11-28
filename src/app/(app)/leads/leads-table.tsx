@@ -1,0 +1,141 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle } from "lucide-react";
+import type { LeadStatus } from "@prisma/client";
+import { CATEGORY_BADGE, STATUS_BADGE, STATUS_LABELS } from "@/lib/lead-options";
+import { Badge, EmptyState } from "@/components/page-header";
+import { AssignControl } from "./assign-control";
+
+export type LeadRowData = {
+  id: number;
+  no: string;
+  name: string;
+  phone: string;
+  source: string;
+  status: LeadStatus;
+  category: string | null;
+  model: string | null;
+  cac: string | null;
+  salesOfficer: string | null;
+  reason: string | null;
+  nextFollowUp: string | null;
+  overdue: boolean;
+  dueToday: boolean;
+  received: string;
+  duplicate: boolean;
+};
+
+export function LeadsTable({
+  rows, showCac, selectable, cacs, emptyTitle, emptyDescription,
+}: {
+  rows: LeadRowData[];
+  showCac: boolean;
+  selectable: boolean;
+  cacs: { id: string; name: string }[];
+  emptyTitle: string;
+  emptyDescription?: string;
+}) {
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const router = useRouter();
+  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
+
+  const toggle = (id: number) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <>
+      {selectable && selected.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 bg-brand-50 px-4 py-2.5">
+          <p className="text-sm font-medium text-brand-800">{selected.size} selected</p>
+          <AssignControl leadIds={[...selected]} cacs={cacs} onAssigned={() => setSelected(new Set())} />
+        </div>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full whitespace-nowrap text-sm">
+          <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+            <tr>
+              {selectable && (
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all"
+                    checked={allSelected}
+                    onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
+                    className="accent-brand-600"
+                  />
+                </th>
+              )}
+              <th className="px-4 py-3">Lead</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Source</th>
+              <th className="px-4 py-3">Model</th>
+              {showCac && <th className="px-4 py-3">CAC</th>}
+              <th className="px-4 py-3">Sales Officer</th>
+              <th className="px-4 py-3">Next follow-up</th>
+              <th className="px-4 py-3">Received</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((r) => (
+              <tr
+                key={r.id}
+                onClick={() => router.push(`/leads/${r.id}`)}
+                className={`cursor-pointer hover:bg-slate-50 ${selected.has(r.id) ? "bg-brand-50/40" : ""}`}
+              >
+                {selectable && (
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${r.no}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} className="accent-brand-600" />
+                  </td>
+                )}
+                <td className="px-4 py-3">
+                  <Link href={`/leads/${r.id}`} className="font-medium text-slate-900 hover:text-brand-600" onClick={(e) => e.stopPropagation()}>
+                    {r.name}
+                  </Link>
+                  <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                    {r.no} · {r.phone}
+                    {r.duplicate && (
+                      <span title="Possible duplicate" className="inline-flex items-center gap-0.5 text-amber-600">
+                        <AlertTriangle size={12} /> Dup
+                      </span>
+                    )}
+                  </p>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-1.5">
+                    <Badge className={STATUS_BADGE[r.status]}>{STATUS_LABELS[r.status]}</Badge>
+                    {r.category && <Badge className={CATEGORY_BADGE[r.category] ?? ""}>{r.category}</Badge>}
+                  </div>
+                  {r.reason && <p className="mt-0.5 text-xs text-slate-500">{r.reason}</p>}
+                </td>
+                <td className="px-4 py-3 text-slate-600">{r.source}</td>
+                <td className="px-4 py-3 text-slate-600">{r.model ?? "—"}</td>
+                {showCac && <td className="px-4 py-3 text-slate-600">{r.cac ?? <span className="text-amber-600">Unassigned</span>}</td>}
+                <td className="px-4 py-3 text-slate-600">{r.salesOfficer ?? "—"}</td>
+                <td className="px-4 py-3">
+                  {r.nextFollowUp ? (
+                    <span className={r.overdue ? "font-medium text-red-600" : r.dueToday ? "font-medium text-amber-700" : "text-slate-600"}>
+                      {r.nextFollowUp}
+                      {r.overdue ? " · Overdue" : r.dueToday ? " · Today" : ""}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-slate-600">{r.received}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && <EmptyState title={emptyTitle} description={emptyDescription} />}
+      </div>
+    </>
+  );
+}

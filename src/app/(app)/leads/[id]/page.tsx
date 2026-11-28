@@ -1,0 +1,221 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AlertTriangle, ArrowLeft, MessageCircle, Phone } from "lucide-react";
+import { Collapsible } from "@/components/collapsible";
+import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { formatDate, formatDateTime, startOfTodayIST, todayIST } from "@/lib/dates";
+import { CATEGORY_BADGE, STATUS_BADGE, STATUS_LABELS, leadNo } from "@/lib/lead-options";
+import { getActiveCacs, getQualifiedOptions } from "@/lib/lead-form-options";
+import { leadScope } from "@/lib/leads";
+import { Badge } from "@/components/page-header";
+import { LeadActions } from "./lead-actions";
+import { AssignControl } from "../assign-control";
+
+const ACTIVITY_LABEL: Record<string, { label: string; color: string }> = {
+  CREATED: { label: "Lead created", color: "bg-slate-400" },
+  ASSIGNED: { label: "Assigned to CAC", color: "bg-sky-500" },
+  PENDING: { label: "Pending", color: "bg-amber-500" },
+  LOST: { label: "Lost", color: "bg-red-500" },
+  QUALIFIED: { label: "Qualified", color: "bg-emerald-500" },
+};
+
+/** One compact label/value cell in the folded details grid. */
+function Cell({ label, value }: { label: string; value?: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3 border-b border-slate-100 py-1.5 text-sm">
+      <dt className="shrink-0 text-slate-500">{label}</dt>
+      <dd className="truncate text-right font-medium text-slate-800">{value || <span className="font-normal text-slate-300">—</span>}</dd>
+    </div>
+  );
+}
+
+/** Small summary box in the strip under the header. */
+function Chip({ label, children }: { label: string; children?: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="truncate text-sm font-medium text-slate-800">{children || <span className="font-normal text-slate-300">—</span>}</p>
+    </div>
+  );
+}
+
+export default async function LeadDetailPage({
+  params, searchParams,
+}: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+  const user = await requireUser();
+  const { id: idParam } = await params;
+  const { created } = await searchParams;
+  const id = Number(idParam);
+  if (!Number.isInteger(id)) notFound();
+
+  const lead = await prisma.lead.findFirst({
+    where: { id, ...leadScope(user) },
+    include: {
+      cac: { select: { name: true } },
+      salesOfficer: { select: { name: true } },
+      branch: { select: { name: true } },
+      createdBy: { select: { name: true } },
+      upload: { select: { fileName: true } },
+      model: { select: { name: true } },
+      variant: { select: { name: true } },
+      activities: { orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } },
+    },
+  });
+  if (!lead) notFound();
+
+  const canAct = user.role === "ADMIN" || (user.role === "CAC" && lead.cacId === user.id);
+  const assignedIds = lead.activities.filter((a) => a.type === "ASSIGNED" && a.reason).map((a) => a.reason!);
+  const [options, cacs, assignedUsers] = await Promise.all([
+    canAct ? getQualifiedOptions() : null,
+    user.role === "ADMIN" ? getActiveCacs() : [],
+    prisma.user.findMany({ where: { id: { in: assignedIds } }, select: { id: true, name: true } }),
+  ]);
+  const userNames = new Map(assignedUsers.map((u) => [u.id, u.name]));
+  const overdue = lead.nextFollowUpAt && lead.nextFollowUpAt < startOfTodayIST();
+  const qualifiedDefaults = Object.fromEntries(
+    Object.entries({
+      modelId: lead.modelId, variantId: lead.variantId, customerProfile: lead.customerProfile, leadCategory: lead.leadCategory,
+      customerLocation: lead.customerLocation ?? lead.city, nearestRto: lead.nearestRto, purchasePlan: lead.purchasePlan,
+      finance: lead.finance, testDriveType: lead.testDriveType, tradeIn: lead.tradeIn, tradeInMake: lead.tradeInMake,
+      tradeInModel: lead.tradeInModel, tradeInYear: lead.tradeInYear?.toString(), tradeInKm: lead.tradeInKm?.toString(),
+      tradeInOwnership: lead.tradeInOwnership, branchId: lead.branchId, salesOfficerId: lead.salesOfficerId,
+    }).filter(([, v]) => v != null),
+  ) as Record<string, string>;
+
+  const modelText = [lead.model?.name, lead.variant?.name].filter(Boolean).join(" · ");
+  const tradeInText =
+    lead.tradeIn === "Yes"
+      ? `${lead.tradeInMake} ${lead.tradeInModel} ${lead.tradeInYear} · ${lead.tradeInKm?.toLocaleString("en-IN")} km · ${lead.tradeInOwnership}`
+      : lead.tradeIn;
+  const branchSo = [lead.branch?.name, lead.salesOfficer?.name].filter(Boolean).join(" · ");
+  const planFinance = [lead.purchasePlan, lead.finance].filter(Boolean).join(" · ");
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <Link href={user.role === "CAC" ? "/dashboard" : "/leads"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <ArrowLeft size={14} /> {user.role === "CAC" ? "Dashboard" : "Leads"}
+      </Link>
+
+      {created && (
+        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Lead {leadNo(lead.id)} was created{lead.cac ? ` and assigned to ${lead.cac.name}` : ""}.
+        </div>
+      )}
+
+      <div className="card mt-3 space-y-3 p-4">
+        {/* Header */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+              {lead.name}
+              <Badge className={STATUS_BADGE[lead.status]}>{STATUS_LABELS[lead.status]}</Badge>
+              {lead.leadCategory && <Badge className={CATEGORY_BADGE[lead.leadCategory] ?? ""}>{lead.leadCategory}</Badge>}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+              <span className="text-slate-400">{leadNo(lead.id)}</span>
+              <a href={`tel:+91${lead.phone}`} className="inline-flex items-center gap-1 hover:text-brand-600"><Phone size={13} /> +91 {lead.phone}</a>
+              <a href={`https://wa.me/91${lead.phone}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-emerald-600"><MessageCircle size={13} /> WhatsApp</a>
+              {(lead.customerLocation ?? lead.city) && <span>· {lead.customerLocation ?? lead.city}</span>}
+              <span>· {lead.source}</span>
+            </div>
+          </div>
+          {canAct && options && (
+            <LeadActions
+              leadId={lead.id}
+              leadName={`${leadNo(lead.id)} · ${lead.name}`}
+              options={options}
+              defaults={qualifiedDefaults}
+              today={todayIST()}
+              showQualified={lead.status !== "QUALIFIED"}
+            />
+          )}
+        </div>
+
+        {lead.duplicateOfId && (
+          <p className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
+            <AlertTriangle size={14} /> Possible duplicate of{" "}
+            <Link href={`/leads/${lead.duplicateOfId}`} className="font-medium underline">{leadNo(lead.duplicateOfId)}</Link>
+          </p>
+        )}
+        {lead.status === "LOST" && (
+          <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700">
+            <b>Lost:</b> {lead.lostReason}{lead.lostDetail ? ` — ${lead.lostDetail}` : ""}
+          </p>
+        )}
+
+        {/* Summary strip */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <Chip label="Next follow-up">
+            {lead.nextFollowUpAt && (
+              <span className={overdue ? "text-red-600" : ""}>{formatDate(lead.nextFollowUpAt)}{overdue ? " · overdue" : ""}</span>
+            )}
+          </Chip>
+          <Chip label="Model">{modelText}</Chip>
+          <Chip label="Branch / SO">{branchSo}</Chip>
+          <Chip label="CAC">{lead.cac?.name ?? <span className="text-amber-600">Unassigned</span>}</Chip>
+          <Chip label="Plan · Finance">{planFinance}</Chip>
+        </div>
+
+        {lead.lastRemarks && (
+          <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700"><span className="text-slate-500">Last remarks:</span> {lead.lastRemarks}</p>
+        )}
+
+        {/* Folded details */}
+        <Collapsible title="All details" hint="profile, RTO, test drive, trade-in, enquiry">
+          <div className="space-y-3">
+            <dl className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+              <Cell label="Profile" value={lead.customerProfile} />
+              <Cell label="Location" value={lead.customerLocation} />
+              <Cell label="Nearest RTO" value={lead.nearestRto} />
+              <Cell label="Test drive" value={lead.testDriveType} />
+              <Cell label="Category" value={lead.leadCategory} />
+              <Cell label="Trade-in" value={tradeInText} />
+              <Cell label="Qualified on" value={lead.qualifiedAt && formatDateTime(lead.qualifiedAt)} />
+              <Cell label="Last action" value={lead.lastActionAt && formatDateTime(lead.lastActionAt)} />
+              <Cell label="Received" value={formatDateTime(lead.createdAt)} />
+              <Cell label="Added by" value={lead.createdBy?.name ?? `${lead.source} API`} />
+              <Cell label="Campaign" value={lead.campaign} />
+              <Cell label="Source ref." value={lead.sourceRef} />
+              <Cell label="Email" value={lead.email} />
+              <Cell label="Assigned on" value={lead.assignedAt && formatDateTime(lead.assignedAt)} />
+              <Cell label="Upload file" value={lead.upload?.fileName} />
+            </dl>
+            {lead.enquiryNote && <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"><span className="text-slate-500">Enquiry note:</span> {lead.enquiryNote}</p>}
+            {user.role === "ADMIN" && (
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="text-slate-500">Change CAC</span>
+                <AssignControl leadIds={[lead.id]} cacs={cacs} compact />
+              </div>
+            )}
+          </div>
+        </Collapsible>
+
+        {/* History */}
+        <div>
+          <h2 className="mb-2 text-sm font-semibold">History</h2>
+          <ol className="space-y-2 border-l-2 border-slate-200 pl-3">
+            {lead.activities.map((a) => {
+              const meta = ACTIVITY_LABEL[a.type] ?? { label: a.type, color: "bg-slate-400" };
+              const assignedName = a.type === "ASSIGNED" && a.reason ? userNames.get(a.reason) : null;
+              return (
+                <li key={a.id} className="relative text-sm">
+                  <span className={`absolute -left-[18px] top-1.5 h-2 w-2 rounded-full ${meta.color}`} />
+                  <span className="font-medium">{meta.label}</span>
+                  {a.type !== "ASSIGNED" && a.reason && <span> · {a.reason}</span>}
+                  {assignedName && <span> · {assignedName}</span>}
+                  {a.detail && <span className="text-slate-500"> · {a.detail}</span>}
+                  {a.remarks && <span className="text-slate-600"> · “{a.remarks}”</span>}
+                  <span className="text-xs text-slate-400">
+                    {" "}· {formatDateTime(a.createdAt)} · {a.user?.name ?? "System"}
+                    {a.nextFollowUpAt && ` · next ${formatDate(a.nextFollowUpAt)}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </div>
+    </div>
+  );
+}
