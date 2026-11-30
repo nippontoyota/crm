@@ -1,7 +1,8 @@
 import { z } from "zod";
 import {
   CUSTOMER_PROFILES, FINANCE_OPTIONS, LEAD_CATEGORIES, LEAD_SOURCES, LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES,
-  PENDING_REASONS, PURCHASE_PLANS, TEST_DRIVE_TYPES, TRADE_IN_OPTIONS,
+  PENDING_REASONS, PURCHASE_PLANS, SO_FOLLOW_UP_REASONS, SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES,
+  TRADE_IN_OPTIONS,
 } from "./lead-options";
 import { optionalString } from "./validation";
 import { todayIST } from "./dates";
@@ -68,7 +69,39 @@ export const LostSchema = z
     if (prompt && !d.detail) ctx.addIssue({ code: "custom", path: ["detail"], message: prompt });
   });
 
-export const ContactSchema = z.object({
+/* ---------- Sales Officer outcomes ---------- */
+
+const requiredRemarks = z.string({ message: "Enter remarks" }).trim().min(1, "Enter remarks").max(1000);
+
+export const SoFollowUpSchema = z.object({
+  reason: z.enum(SO_FOLLOW_UP_REASONS, { message: "Select a reason" }),
+  remarks: requiredRemarks,
+  nextFollowUp: followUpDate,
+});
+
+export const SoLostSchema = z
+  .object({
+    reason: z.enum(SO_LOST_REASONS, { message: "Select a reason" }),
+    detail: optionalString(z.string().max(100)),
+    remarks: requiredRemarks,
+    nextFollowUp: followUpDate,
+  })
+  .superRefine((d, ctx) => {
+    const prompt = SO_LOST_DETAIL_PROMPT[d.reason];
+    if (prompt && !d.detail) ctx.addIssue({ code: "custom", path: ["detail"], message: prompt });
+  });
+
+export const BookedSchema = z.object({
+  orderId: z.string({ message: "Enter the Order ID" }).trim().min(1, "Enter the Order ID").max(50),
+  remarks: optionalString(z.string().max(1000)),
+});
+
+export const RetailedSchema = z.object({
+  dnNumber: z.string({ message: "Enter the DN Number" }).trim().min(1, "Enter the DN Number").max(50),
+  remarks: optionalString(z.string().max(1000)),
+});
+
+export const ContactSchema =z.object({
   name: z.string({ message: "Enter the customer name" }).trim().min(2, "Enter the customer name").max(80),
   phone: z.string({ message: "Enter the mobile number" }).trim().min(1, "Enter the mobile number"),
   email: optionalString(z.string().email("Enter a valid email")),

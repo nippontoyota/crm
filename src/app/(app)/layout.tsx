@@ -22,8 +22,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     counts = { fresh, due, overdue };
   }
 
-  // CAC works entirely from the dashboard (quick actions switch the list), so no side navigation.
-  const showNav = user.role !== "CAC";
+  // CAC and Sales Officers work entirely from the dashboard (quick actions switch the list), so no side navigation.
+  const showNav = user.role !== "CAC" && user.role !== "SALES_OFFICER";
 
   return (
     <div className="min-h-screen">

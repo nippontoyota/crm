@@ -1,9 +1,11 @@
 import Link from "next/link";
-import type { LeadStatus, Prisma } from "@prisma/client";
+import type { LeadStatus, Prisma, SoStatus } from "@prisma/client";
 import { Search } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { formatDate, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
-import { LEAD_CATEGORIES, LEAD_SOURCES, STATUS_LABELS, leadNo } from "@/lib/lead-options";
+import {
+  LEAD_CATEGORIES, LEAD_SOURCES, SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo,
+} from "@/lib/lead-options";
 import { getActiveCacs } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
 import { LeadsTable, type LeadRowData } from "./leads-table";
@@ -33,6 +35,9 @@ type Props = {
 /** Filterable, paginated list of leads, limited to what the user may see. */
 export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
   const isAdmin = user.role === "ADMIN";
+  // Sales Officers see their own stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
+  const isSo = user.role === "SALES_OFFICER";
+  const statusLabels: Record<string, string> = isSo ? SO_STATUS_LABELS : STATUS_LABELS;
   const page = Math.max(1, Number(params.page) || 1);
 
   const where: Prisma.LeadWhereInput = { AND: [leadScope(user), baseWhere] };
@@ -48,7 +53,8 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       ],
     });
   }
-  if (params.status && params.status in STATUS_LABELS) and.push({ status: params.status as LeadStatus });
+  if (params.status && params.status in statusLabels)
+    and.push(isSo ? { soStatus: params.status as SoStatus } : { status: params.status as LeadStatus });
   if (params.source) and.push({ source: params.source });
   if (params.category) and.push({ leadCategory: params.category });
   if (isAdmin && params.cac) and.push(params.cac === "none" ? { cacId: null } : { cacId: params.cac });
@@ -68,20 +74,26 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   const today = startOfTodayIST().getTime();
   const tomorrow = startOfTomorrowIST().getTime();
   const rows: LeadRowData[] = leads.map((l) => {
-    const due = l.nextFollowUpAt?.getTime();
+    const followUpAt = isSo ? l.soNextFollowUpAt : l.nextFollowUpAt;
+    const due = followUpAt?.getTime();
+    const soStatus = l.soStatus ?? "FRESH";
     return {
       id: l.id,
       no: leadNo(l.id),
       name: l.name,
       phone: l.phone,
       source: l.source,
-      status: l.status,
+      statusLabel: isSo ? SO_STATUS_LABELS[soStatus] : STATUS_LABELS[l.status],
+      statusBadge: isSo ? SO_STATUS_BADGE[soStatus] : STATUS_BADGE[l.status],
+      testDriveDone: l.testDriveDone,
       category: l.leadCategory,
       model: l.model?.name ?? null,
       cac: l.cac?.name ?? null,
       salesOfficer: l.salesOfficer?.name ?? null,
-      reason: l.status === "PENDING" ? l.pendingReason : l.status === "LOST" ? l.lostReason : null,
-      nextFollowUp: l.nextFollowUpAt ? formatDate(l.nextFollowUpAt) : null,
+      reason: isSo
+        ? soStatus === "BOOKED" ? `Order ${l.orderId}` : soStatus === "RETAILED" ? `DN ${l.dnNumber}` : l.soReason
+        : l.status === "PENDING" ? l.pendingReason : l.status === "LOST" ? l.lostReason : null,
+      nextFollowUp: followUpAt ? formatDate(followUpAt) : null,
       overdue: due !== undefined && due < today,
       dueToday: due !== undefined && due >= today && due < tomorrow,
       received: formatDate(l.createdAt),
@@ -126,7 +138,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
         {showStatusFilter && (
           <select name="status" defaultValue={params.status ?? ""} className="input w-auto">
             <option value="">All statuses</option>
-            {Object.entries(STATUS_LABELS).map(([v, l]) => (
+            {Object.entries(statusLabels).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
           </select>

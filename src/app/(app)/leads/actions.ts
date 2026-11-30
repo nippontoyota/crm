@@ -23,7 +23,10 @@ function revalidateLeads(id?: number) {
 async function assertCanAct(leadId: number) {
   const user = await getCurrentUser();
   if (!user) throw new Error("Not signed in");
-  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, cacId: true, status: true, qualifiedAt: true } });
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { id: true, cacId: true, status: true, qualifiedAt: true, salesOfficerId: true },
+  });
   if (!lead) throw new Error("Lead not found");
   if (user.role !== "ADMIN" && !(user.role === "CAC" && lead.cacId === user.id)) throw new Error("Not authorised");
   return { user, lead };
@@ -83,11 +86,20 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
   if ("errors" in q) return { fieldErrors: q.errors };
 
   const now = new Date();
+  // A new (or different) Sales Officer gets the lead as Fresh.
+  const soHandOff =
+    lead.salesOfficerId !== q.data.salesOfficerId
+      ? {
+          soStatus: "FRESH" as const, soAssignedAt: now, soReason: null, soDetail: null, soRemarks: null,
+          soNextFollowUpAt: null, soLastActionAt: null,
+        }
+      : {};
   await prisma.$transaction([
     prisma.lead.update({
       where: { id: leadId },
       data: {
         ...q.data,
+        ...soHandOff,
         status: "QUALIFIED",
         qualifiedAt: lead.qualifiedAt ?? now,
         nextFollowUpAt: q.nextFollowUpAt,
@@ -167,7 +179,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     const [id] = await createLeads([{ ...contact.data, phone }], {
       assignment: { mode: "cac", cacId: user.id },
       createdById: user.id,
-      extra: { ...q.data, status: "QUALIFIED", qualifiedAt: now, nextFollowUpAt: q.nextFollowUpAt, lastActionAt: now, lastRemarks: q.remarks },
+      extra: { ...q.data, status: "QUALIFIED", qualifiedAt: now, soStatus: "FRESH", soAssignedAt: now,nextFollowUpAt: q.nextFollowUpAt, lastActionAt: now, lastRemarks: q.remarks },
     });
     await prisma.leadActivity.create({
       data: { leadId: id, userId: user.id, type: "QUALIFIED", detail: `Sales Officer: ${q.soName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },

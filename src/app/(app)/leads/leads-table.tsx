@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
-import type { LeadStatus } from "@prisma/client";
-import { CATEGORY_BADGE, STATUS_BADGE, STATUS_LABELS } from "@/lib/lead-options";
+import { CATEGORY_BADGE } from "@/lib/lead-options";
 import { Badge, EmptyState } from "@/components/page-header";
 import { AssignControl } from "./assign-control";
 
@@ -15,7 +14,9 @@ export type LeadRowData = {
   name: string;
   phone: string;
   source: string;
-  status: LeadStatus;
+  statusLabel: string;
+  statusBadge: string;
+  testDriveDone: boolean;
   category: string | null;
   model: string | null;
   cac: string | null;
@@ -110,8 +111,9 @@ export function LeadsTable({
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
-                    <Badge className={STATUS_BADGE[r.status]}>{STATUS_LABELS[r.status]}</Badge>
+                    <Badge className={r.statusBadge}>{r.statusLabel}</Badge>
                     {r.category && <Badge className={CATEGORY_BADGE[r.category] ?? ""}>{r.category}</Badge>}
+                    {r.testDriveDone && <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-200">✓ TD</Badge>}
                   </div>
                   {r.reason && <p className="mt-0.5 text-xs text-slate-500">{r.reason}</p>}
                 </td>

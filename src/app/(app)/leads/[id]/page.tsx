@@ -5,11 +5,12 @@ import { Collapsible } from "@/components/collapsible";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatDate, formatDateTime, startOfTodayIST, todayIST } from "@/lib/dates";
-import { CATEGORY_BADGE, STATUS_BADGE, STATUS_LABELS, leadNo } from "@/lib/lead-options";
+import { CATEGORY_BADGE, SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { getActiveCacs, getQualifiedOptions } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
 import { Badge } from "@/components/page-header";
 import { LeadActions } from "./lead-actions";
+import { SoLeadActions } from "./so-lead-actions";
 import { AssignControl } from "../assign-control";
 
 const ACTIVITY_LABEL: Record<string, { label: string; color: string }> = {
@@ -18,6 +19,12 @@ const ACTIVITY_LABEL: Record<string, { label: string; color: string }> = {
   PENDING: { label: "Pending", color: "bg-amber-500" },
   LOST: { label: "Lost", color: "bg-red-500" },
   QUALIFIED: { label: "Qualified", color: "bg-emerald-500" },
+  SO_FOLLOW_UP: { label: "Follow-up (Sales)", color: "bg-amber-500" },
+  SO_LOST: { label: "Lost (Sales)", color: "bg-red-500" },
+  BOOKED: { label: "Booked", color: "bg-violet-500" },
+  RETAILED: { label: "Retailed", color: "bg-emerald-600" },
+  TEST_DRIVE_DONE: { label: "Test drive done", color: "bg-emerald-500" },
+  TEST_DRIVE_UNDONE: { label: "Test drive unmarked", color: "bg-slate-400" },
 };
 
 /** One compact label/value cell in the folded details grid. */
@@ -65,6 +72,18 @@ export default async function LeadDetailPage({
   if (!lead) notFound();
 
   const canAct = user.role === "ADMIN" || (user.role === "CAC" && lead.cacId === user.id);
+  const isSo = user.role === "SALES_OFFICER";
+  const canActSo = !!lead.salesOfficerId && (user.role === "ADMIN" || (isSo && lead.salesOfficerId === user.id));
+  const soStatus = lead.soStatus ?? (lead.salesOfficerId ? "FRESH" : null);
+  // Sales Officers work with their own follow-up dates and remarks.
+  const followUpAt = isSo ? lead.soNextFollowUpAt : lead.nextFollowUpAt;
+  const remarks = isSo ? lead.soRemarks : lead.lastRemarks;
+  const soOutcome =
+    soStatus === "BOOKED" ? `Booked · Order ID ${lead.orderId}`
+    : soStatus === "RETAILED" ? `Retailed · DN Number ${lead.dnNumber}`
+    : soStatus === "LOST" ? `Lost: ${lead.soReason}${lead.soDetail ? ` — ${lead.soDetail}` : ""}`
+    : soStatus === "FOLLOW_UP" ? `Follow-up: ${lead.soReason}`
+    : null;
   const assignedIds = lead.activities.filter((a) => a.type === "ASSIGNED" && a.reason).map((a) => a.reason!);
   const [options, cacs, assignedUsers] = await Promise.all([
     canAct ? getQualifiedOptions() : null,
@@ -72,7 +91,7 @@ export default async function LeadDetailPage({
     prisma.user.findMany({ where: { id: { in: assignedIds } }, select: { id: true, name: true } }),
   ]);
   const userNames = new Map(assignedUsers.map((u) => [u.id, u.name]));
-  const overdue = lead.nextFollowUpAt && lead.nextFollowUpAt < startOfTodayIST();
+  const overdue = followUpAt && followUpAt < startOfTodayIST();
   const qualifiedDefaults = Object.fromEntries(
     Object.entries({
       modelId: lead.modelId, variantId: lead.variantId, customerProfile: lead.customerProfile, leadCategory: lead.leadCategory,
@@ -93,8 +112,8 @@ export default async function LeadDetailPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link href={user.role === "CAC" ? "/dashboard" : "/leads"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft size={14} /> {user.role === "CAC" ? "Dashboard" : "Leads"}
+      <Link href={user.role === "CAC" || isSo ? "/dashboard" : "/leads"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <ArrowLeft size={14} /> {user.role === "CAC" || isSo ? "Dashboard" : "Leads"}
       </Link>
 
       {created && (
@@ -109,7 +128,11 @@ export default async function LeadDetailPage({
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
               {lead.name}
-              <Badge className={STATUS_BADGE[lead.status]}>{STATUS_LABELS[lead.status]}</Badge>
+              {!isSo && <Badge className={STATUS_BADGE[lead.status]}>{STATUS_LABELS[lead.status]}</Badge>}
+              {soStatus && (
+                <Badge className={SO_STATUS_BADGE[soStatus]}>{isSo ? "" : "Sales: "}{SO_STATUS_LABELS[soStatus]}</Badge>
+              )}
+              {lead.testDriveDone && <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-200">✓ Test drive</Badge>}
               {lead.leadCategory && <Badge className={CATEGORY_BADGE[lead.leadCategory] ?? ""}>{lead.leadCategory}</Badge>}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
@@ -120,17 +143,33 @@ export default async function LeadDetailPage({
               <span>· {lead.source}</span>
             </div>
           </div>
-          {canAct && options && (
-            <LeadActions
-              leadId={lead.id}
-              leadName={`${leadNo(lead.id)} · ${lead.name}`}
-              options={options}
-              defaults={qualifiedDefaults}
-              today={todayIST()}
-              showQualified={lead.status !== "QUALIFIED"}
-            />
-          )}
+          <div className="flex flex-col items-end gap-2">
+            {canAct && options && (
+              <LeadActions
+                leadId={lead.id}
+                leadName={`${leadNo(lead.id)} · ${lead.name}`}
+                options={options}
+                defaults={qualifiedDefaults}
+                today={todayIST()}
+                showQualified={lead.status !== "QUALIFIED"}
+              />
+            )}
+            {canActSo && (
+              <SoLeadActions
+                leadId={lead.id}
+                leadName={`${leadNo(lead.id)} · ${lead.name}`}
+                today={todayIST()}
+                testDriveDone={lead.testDriveDone}
+              />
+            )}
+          </div>
         </div>
+
+        {soOutcome && (
+          <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700">
+            <b>Sales:</b> {soOutcome}
+          </p>
+        )}
 
         {lead.duplicateOfId && (
           <p className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
@@ -147,8 +186,8 @@ export default async function LeadDetailPage({
         {/* Summary strip */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           <Chip label="Next follow-up">
-            {lead.nextFollowUpAt && (
-              <span className={overdue ? "text-red-600" : ""}>{formatDate(lead.nextFollowUpAt)}{overdue ? " · overdue" : ""}</span>
+            {followUpAt && (
+              <span className={overdue ? "text-red-600" : ""}>{formatDate(followUpAt)}{overdue ? " · overdue" : ""}</span>
             )}
           </Chip>
           <Chip label="Model">{modelText}</Chip>
@@ -157,8 +196,8 @@ export default async function LeadDetailPage({
           <Chip label="Plan · Finance">{planFinance}</Chip>
         </div>
 
-        {lead.lastRemarks && (
-          <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700"><span className="text-slate-500">Last remarks:</span> {lead.lastRemarks}</p>
+        {remarks && (
+          <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700"><span className="text-slate-500">Last remarks:</span> {remarks}</p>
         )}
 
         {/* Folded details */}
@@ -180,6 +219,14 @@ export default async function LeadDetailPage({
               <Cell label="Email" value={lead.email} />
               <Cell label="Assigned on" value={lead.assignedAt && formatDateTime(lead.assignedAt)} />
               <Cell label="Upload file" value={lead.upload?.fileName} />
+              {lead.salesOfficerId && (
+                <>
+                  <Cell label="Test drive done" value={lead.testDriveDoneAt ? formatDateTime(lead.testDriveDoneAt) : "No"} />
+                  <Cell label="Order ID" value={lead.orderId && `${lead.orderId} · ${lead.bookedAt ? formatDate(lead.bookedAt) : ""}`} />
+                  <Cell label="DN Number" value={lead.dnNumber && `${lead.dnNumber} · ${lead.retailedAt ? formatDate(lead.retailedAt) : ""}`} />
+                  {!isSo && <Cell label="SO follow-up" value={lead.soNextFollowUpAt && formatDate(lead.soNextFollowUpAt)} />}
+                </>
+              )}
             </dl>
             {lead.enquiryNote && <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"><span className="text-slate-500">Enquiry note:</span> {lead.enquiryNote}</p>}
             {user.role === "ADMIN" && (

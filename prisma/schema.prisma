@@ -21,6 +21,15 @@ enum LeadStatus {
   LOST
 }
 
+/// Where a lead stands with the Sales Officer it was handed to (separate from the CAC status).
+enum SoStatus {
+  FRESH
+  FOLLOW_UP
+  LOST
+  BOOKED
+  RETAILED
+}
+
 model User {
   id                 String    @id @default(cuid())
   name               String
@@ -159,12 +168,28 @@ model Lead {
   tradeInOwnership String?
   qualifiedAt      DateTime?
 
+  // Sales Officer stage (set once the CAC qualifies the lead and picks a Sales Officer)
+  soStatus         SoStatus?
+  soAssignedAt     DateTime?
+  soReason         String?
+  soDetail         String?
+  soRemarks        String?
+  soNextFollowUpAt DateTime?
+  soLastActionAt   DateTime?
+  orderId          String?
+  bookedAt         DateTime?
+  dnNumber         String?
+  retailedAt       DateTime?
+  testDriveDone    Boolean   @default(false)
+  testDriveDoneAt  DateTime?
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   activities LeadActivity[]
 
   @@index([cacId, status])
-  @@index([salesOfficerId])
+  @@index([salesOfficerId, soStatus])
+  @@index([soNextFollowUpAt])
   @@index([phone])
   @@index([nextFollowUpAt])
 }
@@ -175,7 +200,7 @@ model LeadActivity {
   lead           Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
   userId         String?
   user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  /// CREATED | ASSIGNED | PENDING | LOST | QUALIFIED
+  /// CREATED | ASSIGNED | PENDING | LOST | QUALIFIED | SO_FOLLOW_UP | SO_LOST | BOOKED | RETAILED | TEST_DRIVE_DONE | TEST_DRIVE_UNDONE
   type           String
   reason         String?
   detail         String?

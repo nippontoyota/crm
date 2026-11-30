@@ -1,4 +1,4 @@
-import type { LeadStatus } from "@prisma/client";
+import type { LeadStatus, SoStatus } from "@prisma/client";
 
 export const LEAD_SOURCES = [
   "Meta",
@@ -83,4 +83,41 @@ export const CATEGORY_BADGE: Record<string, string> = {
   Cold: "bg-blue-50 text-blue-700 ring-blue-200",
 };
 
-export const leadNo = (id: number) => `L-${String(id).padStart(5, "0")}`;
+/* ---------- Sales Officer stage ---------- */
+
+export const SO_FOLLOW_UP_REASONS = [
+  "Call not Connected",
+  "Discount Issue",
+  "Delayed",
+  "Test Drive",
+  "Planning in Next Month",
+  "Interested",
+  "Busy on another call",
+  "RNR",
+  "Call me Back",
+] as const;
+
+export const SO_LOST_REASONS = ["Lost to Competition", "Finance Rejected", "Dropped", "Lost to Co-dealer", "Not Interested"] as const;
+
+export const SO_LOST_DETAIL_PROMPT: Partial<Record<(typeof SO_LOST_REASONS)[number], string>> = {
+  "Lost to Competition": "Which brand & model?",
+  "Lost to Co-dealer": "Which dealer?",
+};
+
+export const SO_STATUS_LABELS: Record<SoStatus, string> = {
+  FRESH: "Fresh",
+  FOLLOW_UP: "Follow-up",
+  LOST: "Lost",
+  BOOKED: "Booked",
+  RETAILED: "Retailed",
+};
+
+export const SO_STATUS_BADGE: Record<SoStatus, string> = {
+  FRESH: "bg-sky-50 text-sky-700 ring-sky-200",
+  FOLLOW_UP: "bg-amber-50 text-amber-700 ring-amber-200",
+  LOST: "bg-slate-100 text-slate-600 ring-slate-200",
+  BOOKED: "bg-violet-50 text-violet-700 ring-violet-200",
+  RETAILED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+};
+
+export const leadNo =(id: number) => `L-${String(id).padStart(5, "0")}`;

@@ -10,12 +10,14 @@ import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
 import type { LeadsSearchParams } from "../leads/leads-view";
 import { CacDashboard } from "./cac-dashboard";
+import { SoDashboard } from "./so-dashboard";
 
 type Stat = { label: string; value: number; icon: LucideIcon; href?: string; tone?: string };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<LeadsSearchParams> }) {
   const user = await requireUser();
   if (user.role === "CAC") return <CacDashboard user={user} params={await searchParams} />;
+  if (user.role === "SALES_OFFICER") return <SoDashboard user={user} params={await searchParams} />;
 
   const scope = leadScope(user);
   const count = (where: Prisma.LeadWhereInput) => prisma.lead.count({ where: { AND: [scope, where] } });
@@ -49,7 +51,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       { href: "/leads/new", label: "Add a lead", icon: Plus },
       { href: "/leads", label: "All leads", icon: List },
     ];
-  } else if (user.role === "MARKETING_AGENT") {
+  } else {
+    // Marketing Agent
     const [total, thisMonth, qualified] = await Promise.all([count({}), count({ createdAt: { gte: month } }), count({ status: "QUALIFIED" })]);
     stats = [
       { label: "Leads added this month", value: thisMonth, icon: Plus, href: "/leads" },
@@ -57,18 +60,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       { label: "Qualified by CAC", value: qualified, icon: CheckCircle2, href: "/leads?status=QUALIFIED", tone: "text-emerald-700" },
     ];
     quick = [{ href: "/leads/new", label: "Add a lead", icon: Plus }];
-  } else {
-    const [total, thisMonth, hot] = await Promise.all([
-      count({}),
-      count({ qualifiedAt: { gte: month } }),
-      count({ leadCategory: "Hot", status: "QUALIFIED" }),
-    ]);
-    stats = [
-      { label: "Leads assigned to you", value: total, icon: List, href: "/leads" },
-      { label: "Received this month", value: thisMonth, icon: Inbox, href: "/leads" },
-      { label: "Hot leads", value: hot, icon: CheckCircle2, href: "/leads?category=Hot", tone: "text-red-600" },
-    ];
-    quick = [{ href: "/leads", label: "My leads", icon: List }];
   }
 
   return (
