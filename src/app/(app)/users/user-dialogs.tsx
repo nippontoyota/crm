@@ -1,0 +1,212 @@
+"use client";
+
+import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Power, RefreshCw } from "lucide-react";
+import type { Role } from "@prisma/client";
+import {
+  ChoiceGroup, Drawer, DrawerFooter, Field, FormError, Select, Toast, submitKeepingValues, type FormState,
+} from "@/components/ui";
+import { createUser, resetPassword, setUserActive, updateUser } from "./actions";
+
+export type UserRow = {
+  id: string; name: string; email: string; phone: string; employeeCode: string; role: Role; isActive: boolean; branchId: string;
+};
+
+type BranchOption = { value: string; label: string };
+const BranchesContext = createContext<BranchOption[]>([]);
+
+export function BranchesProvider({ branches, children }: { branches: BranchOption[]; children: React.ReactNode }) {
+  return <BranchesContext.Provider value={branches}>{children}</BranchesContext.Provider>;
+}
+
+const ROLE_CHOICES = ["CAC", "Sales Officer", "Marketing Agent"] as const;
+const ROLE_VALUE: Record<string, Role> = { CAC: "CAC", "Sales Officer": "SALES_OFFICER", "Marketing Agent": "MARKETING_AGENT" };
+const ROLE_CHOICE: Partial<Record<Role, string>> = { CAC: "CAC", SALES_OFFICER: "Sales Officer", MARKETING_AGENT: "Marketing Agent" };
+
+function generatePassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const arr = new Uint32Array(10);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (n) => chars[n % chars.length]).join("") + "@1";
+}
+
+function PasswordInput({ error }: { error?: string }) {
+  const [value, setValue] = useState("");
+  return (
+    <Field label="Password" name="password" error={error} hint="Share this with the user. At least 8 characters." required>
+      <div className="flex gap-2">
+        <input id="password" name="password" type="text" value={value} onChange={(e) => setValue(e.target.value)} className="input font-mono" autoComplete="new-password" />
+        <button type="button" onClick={() => setValue(generatePassword())} className="btn-secondary shrink-0 px-3" title="Generate password">
+          <RefreshCw size={16} /> Generate
+        </button>
+      </div>
+    </Field>
+  );
+}
+
+/* ---------- Create / edit form ---------- */
+
+function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(user ? updateUser : createUser, undefined);
+  const branches = useContext(BranchesContext);
+  const [roleChoice, setRoleChoice] = useState(user ? ROLE_CHOICE[user.role] ?? "" : "CAC");
+  const fe = state?.fieldErrors ?? {};
+
+  useEffect(() => {
+    if (state?.ok) onSaved(state.message ?? "Saved");
+  }, [state, onSaved]);
+
+  const isAdminRow = user?.role === "ADMIN";
+  const role = ROLE_VALUE[roleChoice];
+
+  return (
+    <form
+      onSubmit={submitKeepingValues((fd) => {
+        if (role) fd.set("role", role);
+        action(fd);
+      })}
+      className="flex flex-1 flex-col overflow-hidden"
+    >
+      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <FormError message={state?.error} />
+        {user && <input type="hidden" name="id" value={user.id} />}
+
+        <Field label="Role" name="role" error={fe.role} required>
+          {isAdminRow ? (
+            <input className="input" value="Admin" disabled />
+          ) : (
+            <ChoiceGroup name="roleChoice" options={ROLE_CHOICES} value={roleChoice} onChange={setRoleChoice} />
+          )}
+        </Field>
+
+        <Field label="Full name" name="name" error={fe.name} required>
+          <input id="name" name="name" defaultValue={user?.name} className="input" placeholder="e.g. Rahul Sharma" />
+        </Field>
+        <Field label="Email" name="email" error={fe.email} hint="Used to sign in." required>
+          <input id="email" name="email" type="email" defaultValue={user?.email} className="input" placeholder="rahul@company.com" />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Phone" name="phone" error={fe.phone}>
+            <input id="phone" name="phone" defaultValue={user?.phone} className="input" placeholder="+91 98765 43210" />
+          </Field>
+          <Field label="Employee code" name="employeeCode" error={fe.employeeCode}>
+            <input id="employeeCode" name="employeeCode" defaultValue={user?.employeeCode} className="input" placeholder="SO-101" />
+          </Field>
+        </div>
+        <Field
+          label="Branch"
+          name="branchId"
+          error={fe.branchId}
+          required={role === "SALES_OFFICER"}
+          hint={branches.length === 0 ? "No branches yet. Add them under Settings → Branches." : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer." : "Optional for this role."}
+        >
+          <Select name="branchId" options={branches} defaultValue={user?.branchId} placeholder="No branch" />
+        </Field>
+        {!user && <PasswordInput error={fe.password} />}
+      </div>
+      <DrawerFooter onCancel={onClose} pending={pending} submitLabel={user ? "Save changes" : "Create user"} />
+    </form>
+  );
+}
+
+export function AddUserButton() {
+  const [open, setOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="btn-primary">
+        <Plus size={16} /> Add user
+      </button>
+      {open && (
+        <Drawer title="Add user" onClose={() => setOpen(false)}>
+          <UserForm onClose={() => setOpen(false)} onSaved={(m) => { setOpen(false); setToast(m); }} />
+        </Drawer>
+      )}
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
+    </>
+  );
+}
+
+/* ---------- Reset password ---------- */
+
+function ResetPasswordForm({ user, onClose, onSaved }: { user: UserRow; onClose: () => void; onSaved: (m: string) => void }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(resetPassword, undefined);
+  useEffect(() => {
+    if (state?.ok) onSaved(`Password reset for ${user.name}`);
+  }, [state, onSaved, user.name]);
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
+      <div className="flex-1 space-y-5 p-6">
+        <input type="hidden" name="id" value={user.id} />
+        <p className="text-sm text-slate-600">
+          Set a new password for <span className="font-medium text-slate-900">{user.name}</span>. Their old password will stop working.
+        </p>
+        <PasswordInput error={state?.fieldErrors?.password} />
+      </div>
+      <DrawerFooter onCancel={onClose} pending={pending} submitLabel="Reset password" />
+    </form>
+  );
+}
+
+/* ---------- Row actions menu ---------- */
+
+export function RowActions({ user, isSelf }: { user: UserRow; isSelf: boolean }) {
+  const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState<"edit" | "password" | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setMenu(false);
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  const toggleActive = () => {
+    setMenu(false);
+    const verb = user.isActive ? "disabled" : "enabled";
+    if (user.isActive && !confirm(`Disable ${user.name}? They will be signed out and can't log in until re-enabled.`)) return;
+    startTransition(async () => {
+      await setUserActive(user.id, !user.isActive);
+      setToast(`${user.name} ${verb}`);
+    });
+  };
+
+  const item = "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50";
+
+  return (
+    <div ref={ref} className="relative inline-block text-left">
+      <button onClick={() => setMenu((m) => !m)} aria-label={`Actions for ${user.name}`} disabled={pending}
+        className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+        {pending ? <Loader2 size={18} className="animate-spin" /> : <MoreHorizontal size={18} />}
+      </button>
+      {menu && (
+        <div className="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+          <button className={item} onClick={() => { setMenu(false); setDialog("edit"); }}>
+            <Pencil size={15} className="text-slate-400" /> Edit details
+          </button>
+          <button className={item} onClick={() => { setMenu(false); setDialog("password"); }}>
+            <KeyRound size={15} className="text-slate-400" /> Reset password
+          </button>
+          {!isSelf && (
+            <button className={`${item} ${user.isActive ? "text-red-600" : "text-emerald-700"}`} onClick={toggleActive}>
+              <Power size={15} /> {user.isActive ? "Disable user" : "Enable user"}
+            </button>
+          )}
+        </div>
+      )}
+      {dialog === "edit" && (
+        <Drawer title="Edit user" onClose={() => setDialog(null)}>
+          <UserForm user={user} onClose={() => setDialog(null)} onSaved={(m) => { setDialog(null); setToast(m); }} />
+        </Drawer>
+      )}
+      {dialog === "password" && (
+        <Drawer title="Reset password" onClose={() => setDialog(null)}>
+          <ResetPasswordForm user={user} onClose={() => setDialog(null)} onSaved={(m) => { setDialog(null); setToast(m); }} />
+        </Drawer>
+      )}
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
+    </div>
+  );
+}

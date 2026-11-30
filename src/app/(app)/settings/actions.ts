@@ -1,0 +1,127 @@
+"use server";
+
+import crypto from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { assertRole } from "@/lib/auth";
+import { fieldErrors, optionalString } from "@/lib/validation";
+import { LEAD_SOURCES } from "@/lib/lead-options";
+import type { FormState } from "@/components/ui";
+
+function isUnique(e: unknown) {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+}
+
+/* ---------- Branches ---------- */
+
+const BranchSchema = z.object({
+  id: optionalString(),
+  name: z.string().trim().min(2, "Enter a branch name").max(60),
+  city: optionalString(z.string().max(60)),
+});
+
+export async function saveBranch(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = BranchSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { id, name, city } = parsed.data;
+  try {
+    if (id) await prisma.branch.update({ where: { id }, data: { name, city: city ?? null } });
+    else await prisma.branch.create({ data: { name, city } });
+  } catch (e) {
+    if (isUnique(e)) return { fieldErrors: { name: "A branch with this name already exists" } };
+    throw e;
+  }
+  revalidatePath("/settings/branches");
+  return { ok: true, message: id ? "Branch updated" : `Branch "${name}" added` };
+}
+
+export async function setBranchActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.branch.update({ where: { id }, data: { isActive } });
+  revalidatePath("/settings/branches");
+}
+
+/* ---------- Models & variants ---------- */
+
+export async function saveModel(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({ id: optionalString(), name: z.string().trim().min(1, "Enter a model name").max(60) })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { id, name } = parsed.data;
+  try {
+    if (id) await prisma.carModel.update({ where: { id }, data: { name } });
+    else await prisma.carModel.create({ data: { name } });
+  } catch (e) {
+    if (isUnique(e)) return { fieldErrors: { name: "This model already exists" } };
+    throw e;
+  }
+  revalidatePath("/settings/models");
+  return { ok: true, message: id ? "Model renamed" : `Model "${name}" added` };
+}
+
+export async function addVariants(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({ modelId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one variant") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+
+  // One variant per line or comma-separated.
+  const names = [...new Set(parsed.data.names.split(/[\n,]/).map((s) => s.trim()).filter(Boolean))];
+  const existing = await prisma.variant.findMany({ where: { modelId: parsed.data.modelId }, select: { name: true } });
+  const have = new Set(existing.map((v) => v.name.toLowerCase()));
+  const toAdd = names.filter((n) => !have.has(n.toLowerCase()));
+  if (toAdd.length === 0) return { fieldErrors: { names: "These variants already exist" } };
+
+  await prisma.variant.createMany({ data: toAdd.map((name) => ({ name, modelId: parsed.data.modelId })) });
+  revalidatePath("/settings/models");
+  return { ok: true, message: `${toAdd.length} variant${toAdd.length > 1 ? "s" : ""} added` };
+}
+
+export async function setModelActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.carModel.update({ where: { id }, data: { isActive } });
+  revalidatePath("/settings/models");
+}
+
+export async function setVariantActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.variant.update({ where: { id }, data: { isActive } });
+  revalidatePath("/settings/models");
+}
+
+/* ---------- API keys ---------- */
+
+export async function createApiKey(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({
+      name: z.string().trim().min(2, "Enter a name, e.g. CarWale production").max(60),
+      source: z.enum(LEAD_SOURCES, { message: "Select the lead source" }),
+    })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+
+  const key = `nck_${crypto.randomBytes(24).toString("hex")}`;
+  await prisma.apiKey.create({
+    data: {
+      ...parsed.data,
+      keyHash: crypto.createHash("sha256").update(key).digest("hex"),
+      prefix: key.slice(0, 12),
+    },
+  });
+  revalidatePath("/settings/api-keys");
+  // The plain key is shown once and never stored.
+  return { ok: true, message: "API key created", data: key };
+}
+
+export async function revokeApiKey(id: string) {
+  await assertRole("ADMIN");
+  await prisma.apiKey.update({ where: { id }, data: { isActive: false } });
+  revalidatePath("/settings/api-keys");
+}

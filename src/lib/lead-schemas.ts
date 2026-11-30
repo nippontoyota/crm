@@ -1,0 +1,111 @@
+import { z } from "zod";
+import {
+  CUSTOMER_PROFILES, FINANCE_OPTIONS, LEAD_CATEGORIES, LEAD_SOURCES, LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES,
+  PENDING_REASONS, PURCHASE_PLANS, SO_FOLLOW_UP_REASONS, SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES,
+  TRADE_IN_OPTIONS,
+} from "./lead-options";
+import { optionalString } from "./validation";
+import { todayIST } from "./dates";
+
+const followUpDate = z
+  .string({ message: "Pick the next follow-up date" })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the next follow-up date")
+  .refine((d) => d >= todayIST(), "Follow-up date can't be in the past");
+
+const currentYear = new Date().getFullYear();
+
+export const QualifiedSchema = z
+  .object({
+    modelId: z.string({ message: "Select the model" }).min(1, "Select the model"),
+    variantId: optionalString(),
+    customerProfile: z.enum(CUSTOMER_PROFILES, { message: "Select the customer profile" }),
+    leadCategory: z.enum(LEAD_CATEGORIES, { message: "Select Hot, Warm or Cold" }),
+    customerLocation: z.string({ message: "Enter the customer location" }).trim().min(2, "Enter the customer location").max(100),
+    nearestRto: z.string({ message: "Enter the nearest RTO" }).trim().min(2, "Enter the nearest RTO").max(60),
+    purchasePlan: z.enum(PURCHASE_PLANS, { message: "Select the purchase plan" }),
+    finance: z.enum(FINANCE_OPTIONS, { message: "Select finance" }),
+    testDriveType: z.enum(TEST_DRIVE_TYPES, { message: "Select the test drive type" }),
+    tradeIn: z.enum(TRADE_IN_OPTIONS, { message: "Select trade-in" }),
+    tradeInMake: optionalString(z.string().max(40)),
+    tradeInModel: optionalString(z.string().max(40)),
+    tradeInYear: optionalString(),
+    tradeInKm: optionalString(),
+    tradeInOwnership: optionalString(),
+    branchId: z.string({ message: "Select the branch" }).min(1, "Select the branch"),
+    salesOfficerId: z.string({ message: "Select the Sales Officer" }).min(1, "Select the Sales Officer"),
+    nextFollowUp: followUpDate,
+    remarks: optionalString(z.string().max(1000)),
+  })
+  .superRefine((d, ctx) => {
+    if (d.tradeIn !== "Yes") return;
+    const req = (key: keyof typeof d, msg: string) => !d[key] && ctx.addIssue({ code: "custom", path: [key], message: msg });
+    req("tradeInMake", "Enter the make");
+    req("tradeInModel", "Enter the model");
+    req("tradeInOwnership", "Select ownership");
+    const year = Number(d.tradeInYear);
+    if (!d.tradeInYear || !Number.isInteger(year) || year < 1980 || year > currentYear)
+      ctx.addIssue({ code: "custom", path: ["tradeInYear"], message: `Enter a year between 1980 and ${currentYear}` });
+    const km = Number(String(d.tradeInKm ?? "").replace(/,/g, ""));
+    if (!d.tradeInKm || !Number.isFinite(km) || km < 0 || km > 2_000_000)
+      ctx.addIssue({ code: "custom", path: ["tradeInKm"], message: "Enter km driven" });
+    if (d.tradeInOwnership && !(OWNERSHIP_TYPES as readonly string[]).includes(d.tradeInOwnership))
+      ctx.addIssue({ code: "custom", path: ["tradeInOwnership"], message: "Select ownership" });
+  });
+
+export const PendingSchema = z.object({
+  reason: z.enum(PENDING_REASONS, { message: "Select a reason" }),
+  remarks: optionalString(z.string().max(1000)),
+  nextFollowUp: followUpDate,
+});
+
+export const LostSchema = z
+  .object({
+    reason: z.enum(LOST_REASONS, { message: "Select a reason" }),
+    detail: optionalString(z.string().max(100)),
+    remarks: optionalString(z.string().max(1000)),
+  })
+  .superRefine((d, ctx) => {
+    const prompt = LOST_DETAIL_PROMPT[d.reason];
+    if (prompt && !d.detail) ctx.addIssue({ code: "custom", path: ["detail"], message: prompt });
+  });
+
+/* ---------- Sales Officer outcomes ---------- */
+
+const requiredRemarks = z.string({ message: "Enter remarks" }).trim().min(1, "Enter remarks").max(1000);
+
+export const SoFollowUpSchema = z.object({
+  reason: z.enum(SO_FOLLOW_UP_REASONS, { message: "Select a reason" }),
+  remarks: requiredRemarks,
+  nextFollowUp: followUpDate,
+});
+
+export const SoLostSchema = z
+  .object({
+    reason: z.enum(SO_LOST_REASONS, { message: "Select a reason" }),
+    detail: optionalString(z.string().max(100)),
+    remarks: requiredRemarks,
+    nextFollowUp: followUpDate,
+  })
+  .superRefine((d, ctx) => {
+    const prompt = SO_LOST_DETAIL_PROMPT[d.reason];
+    if (prompt && !d.detail) ctx.addIssue({ code: "custom", path: ["detail"], message: prompt });
+  });
+
+export const BookedSchema = z.object({
+  orderId: z.string({ message: "Enter the Order ID" }).trim().min(1, "Enter the Order ID").max(50),
+  remarks: optionalString(z.string().max(1000)),
+});
+
+export const RetailedSchema = z.object({
+  dnNumber: z.string({ message: "Enter the DN Number" }).trim().min(1, "Enter the DN Number").max(50),
+  remarks: optionalString(z.string().max(1000)),
+});
+
+export const ContactSchema =z.object({
+  name: z.string({ message: "Enter the customer name" }).trim().min(2, "Enter the customer name").max(80),
+  phone: z.string({ message: "Enter the mobile number" }).trim().min(1, "Enter the mobile number"),
+  email: optionalString(z.string().email("Enter a valid email")),
+  city: optionalString(z.string().max(60)),
+  source: z.enum(LEAD_SOURCES, { message: "Select the source" }),
+  enquiryNote: optionalString(z.string().max(1000)),
+});
