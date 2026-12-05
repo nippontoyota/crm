@@ -7,7 +7,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { assertRole, getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
-import { LEAD_SOURCES, leadNo } from "@/lib/lead-options";
+import { LEAD_SOURCES, SO_LEAD_SOURCES, leadNo } from "@/lib/lead-options";
 import { ContactSchema, LostSchema, PendingSchema, QualifiedSchema } from "@/lib/lead-schemas";
 import { createLeads, isValidPhone, nextCacsRoundRobin, normalizePhone, type Assignment, type NewLeadInput } from "@/lib/leads";
 import { fieldErrors, optionalString } from "@/lib/validation";
@@ -163,11 +163,38 @@ export async function markLost(_: FormState, fd: FormData): Promise<FormState> {
 /* ---------- Add lead ---------- */
 
 export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await assertRole("ADMIN", "CAC", "MARKETING_AGENT");
+  const user = await assertRole("ADMIN", "CAC", "MARKETING_AGENT", "SALES_OFFICER");
   const contact = ContactSchema.safeParse(Object.fromEntries(fd));
   const errors: Record<string, string> = contact.success ? {} : fieldErrors(contact.error);
   const phone = normalizePhone(fd.get("phone"));
   if (!errors.phone && !isValidPhone(phone)) errors.phone = "Enter a valid 10-digit mobile number";
+
+  // Sales Officer: their own lead (walk-in, cold call, service reference), qualified and kept with them.
+  if (user.role === "SALES_OFFICER") {
+    const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true } });
+    if (!me?.branchId) return { error: "Your account has no branch. Ask the admin to set your branch." };
+    fd.set("branchId", me.branchId);
+    fd.set("salesOfficerId", user.id);
+    if (contact.success && !(SO_LEAD_SOURCES as readonly string[]).includes(contact.data.source)) errors.source = "Select the source";
+    const q = await parseQualified(fd);
+    if ("errors" in q) Object.assign(errors, q.errors);
+    if (Object.keys(errors).length || !contact.success || "errors" in q) return { fieldErrors: errors };
+
+    const now = new Date();
+    const [id] = await createLeads([{ ...contact.data, phone }], {
+      assignment: { mode: "none" },
+      createdById: user.id,
+      extra: {
+        ...q.data, status: "QUALIFIED", qualifiedAt: now, lastActionAt: now,
+        soStatus: "FOLLOW_UP", soAssignedAt: now, soNextFollowUpAt: q.nextFollowUpAt, soRemarks: q.remarks, soLastActionAt: now,
+      },
+    });
+    await prisma.leadActivity.create({
+      data: { leadId: id, userId: user.id, type: "QUALIFIED", detail: "Added by Sales Officer", remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
+    });
+    revalidateLeads();
+    redirect(`/leads/${id}?created=1`);
+  }
 
   // CAC: the lead is qualified right away and stays with them.
   if (user.role === "CAC") {

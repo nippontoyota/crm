@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Plus, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/page-header";
@@ -8,11 +9,15 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
   const user = await requireUser();
   const params = await searchParams;
 
-  const title = user.role === "ADMIN" || user.role === "CAC" ? "All Leads" : "My Leads";
+  // CAC and Sales Officers work from their dashboard, which has its own All Leads section.
+  if (user.role === "CAC" || user.role === "SALES_OFFICER") {
+    const qs = new URLSearchParams({ ...(params as Record<string, string>), view: "all" });
+    redirect(`/dashboard?${qs}`);
+  }
+
+  const title = user.role === "ADMIN" ? "All Leads" : "My Leads";
   const description = {
     ADMIN: "Every lead in the system. Select leads to assign or reassign them to CAC.",
-    CAC: "All leads assigned to you.",
-    SALES_OFFICER: "Qualified leads handed over to you.",
     MARKETING_AGENT: "Leads you have added. They are shared with the CAC team automatically.",
   }[user.role];
 
@@ -27,9 +32,7 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
             {user.role === "ADMIN" && (
               <Link href="/leads/upload" className="btn-secondary"><Upload size={16} /> Upload Excel</Link>
             )}
-            {user.role !== "SALES_OFFICER" && (
-              <Link href="/leads/new" className="btn-primary"><Plus size={16} /> Add lead</Link>
-            )}
+            <Link href="/leads/new" className="btn-primary"><Plus size={16} /> Add lead</Link>
           </>
         }
       />

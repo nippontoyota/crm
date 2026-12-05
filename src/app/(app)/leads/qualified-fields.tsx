@@ -25,8 +25,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** The "Qualified" questions, shared by the lead action drawer and the CAC "Add lead" page. */
 export function QualifiedFields({
-  options, errors = {}, defaults = {}, today,
-}: { options: QualifiedOptions; errors?: Record<string, string>; defaults?: QualifiedDefaults; today: string }) {
+  options, errors = {}, defaults = {}, today, handOver = true,
+}: {
+  options: QualifiedOptions; errors?: Record<string, string>; defaults?: QualifiedDefaults; today: string;
+  /** Ask for branch & Sales Officer (off when a Sales Officer adds their own lead). */
+  handOver?: boolean;
+}) {
   const [modelId, setModelId] = useState(defaults.modelId ?? "");
   const [variantId, setVariantId] = useState(defaults.variantId ?? "");
   const [tradeIn, setTradeIn] = useState(defaults.tradeIn ?? "");
@@ -104,7 +108,7 @@ export function QualifiedFields({
         )}
       </Section>
 
-      <Section title="Hand over to Sales Officer">
+      {handOver && <Section title="Hand over to Sales Officer">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Branch" name="branchId" error={errors.branchId} required
             hint={options.branches.length === 0 ? "No branches configured. Ask the admin to add them." : undefined}>
@@ -118,7 +122,7 @@ export function QualifiedFields({
               options={salesOfficers.map((s) => ({ value: s.id, label: s.name }))} />
           </Field>
         </div>
-      </Section>
+      </Section>}
 
       <Section title="Follow-up">
         <Field label="Next follow-up date" name="nextFollowUp" error={errors.nextFollowUp} required>

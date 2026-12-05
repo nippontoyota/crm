@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Field, FormError, Select, SubmitButton, submitKeepingValues, type FormState } from "@/components/ui";
-import { LEAD_SOURCES } from "@/lib/lead-options";
+import { LEAD_SOURCES, SO_LEAD_SOURCES } from "@/lib/lead-options";
 import type { QualifiedOptions } from "@/lib/lead-form-options";
 import { addLead } from "../actions";
 import { QualifiedFields } from "../qualified-fields";
 
-const MANUAL_SOURCES = LEAD_SOURCES.filter((s) => !["Excel Upload", "Marketing Agent", "CAC"].includes(s));
+const MANUAL_SOURCES = LEAD_SOURCES.filter((s) => !["Excel Upload", "Marketing Agent", "CAC", "Sales Cold Call", "Service Reference"].includes(s));
 
 export function AddLeadForm({
   role, options, cacs, today, cancelHref = "/leads",
@@ -16,7 +16,9 @@ export function AddLeadForm({
   const [state, action, pending] = useActionState<FormState, FormData>(addLead, undefined);
   const fe = state?.fieldErrors ?? {};
   const hasErrors = Object.keys(fe).length > 0;
-  const isCac = role === "CAC";
+  const isSo = role === "SALES_OFFICER";
+  // CAC and Sales Officers add leads they have already spoken to, so they answer the qualification questions.
+  const isCac = role === "CAC" || isSo;
 
   return (
     <form onSubmit={submitKeepingValues(action)} className="mt-6 space-y-6">
@@ -41,7 +43,7 @@ export function AddLeadForm({
             <input type="hidden" name="source" value="Marketing Agent" />
           ) : (
             <Field label="Lead source" name="source" error={fe.source} required>
-              <Select name="source" options={MANUAL_SOURCES} defaultValue={isCac ? "Walk-in" : undefined} />
+              <Select name="source" options={isSo ? SO_LEAD_SOURCES : MANUAL_SOURCES} defaultValue={isCac ? "Walk-in" : undefined} />
             </Field>
           )}
           {!isCac && (
@@ -70,13 +72,13 @@ export function AddLeadForm({
 
       {isCac && (
         <div className="card p-6">
-          <QualifiedFields options={options} errors={fe} today={today} />
+          <QualifiedFields options={options} errors={fe} today={today} handOver={!isSo} />
         </div>
       )}
 
       <div className="flex justify-end gap-3">
         <Link href={cancelHref} className="btn-secondary">Cancel</Link>
-        <SubmitButton pending={pending}>{isCac ? "Save qualified lead" : "Add lead"}</SubmitButton>
+        <SubmitButton pending={pending}>{isSo ? "Save lead" : isCac ? "Save qualified lead" : "Add lead"}</SubmitButton>
       </div>
     </form>
   );

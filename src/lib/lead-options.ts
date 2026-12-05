@@ -7,12 +7,17 @@ export const LEAD_SOURCES = [
   "Google",
   "Website",
   "Walk-in",
+  "Sales Cold Call",
+  "Service Reference",
   "Referral",
   "Excel Upload",
   "Marketing Agent",
   "CAC",
   "Other",
 ] as const;
+
+/** Sources a Sales Officer can pick when adding a lead themselves. */
+export const SO_LEAD_SOURCES = ["Walk-in", "Sales Cold Call", "Service Reference"] as const;
 
 export const LOST_REASONS = [
   "Invalid Number",
