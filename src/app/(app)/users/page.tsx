@@ -17,7 +17,12 @@ export default async function UsersPage({
   const { q = "", role = "", status = "" } = await searchParams;
 
   const where: Prisma.UserWhereInput = {};
-  if (q) where.OR = [{ name: { contains: q } }, { email: { contains: q } }, { employeeCode: { contains: q } }];
+  if (q)
+    where.OR = [
+      { name: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
+      { employeeCode: { contains: q, mode: "insensitive" } },
+    ];
   if (role in ROLE_LABELS) where.role = role as Role;
   if (status === "active") where.isActive = true;
   if (status === "disabled") where.isActive = false;

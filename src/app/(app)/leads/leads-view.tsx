@@ -47,7 +47,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
     const idMatch = /^l-?\d+$/i.test(params.q.trim()) ? Number(params.q.replace(/\D/g, "")) : null;
     and.push({
       OR: [
-        { name: { contains: params.q.trim() } },
+        { name: { contains: params.q.trim(), mode: "insensitive" } },
         ...(digits.length >= 4 ? [{ phone: { contains: digits } }] : []),
         ...(idMatch ? [{ id: idMatch }] : []),
       ],

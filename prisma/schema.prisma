@@ -3,8 +3,11 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  /// Pooled connection, used by the app.
+  url       = env("DATABASE_URL")
+  /// Direct (unpooled) connection, used by `prisma db push`.
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 enum Role {
