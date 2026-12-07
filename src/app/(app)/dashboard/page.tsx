@@ -12,6 +12,7 @@ import { AgentStats } from "../leads/agent-stats";
 import type { LeadsSearchParams } from "../leads/leads-view";
 import { CacDashboard } from "./cac-dashboard";
 import { SoDashboard } from "./so-dashboard";
+import { TeamDashboard } from "./team-dashboard";
 
 type Stat = { label: string; value: number; icon: LucideIcon; href?: string; tone?: string };
 
@@ -19,6 +20,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   if (user.role === "CAC") return <CacDashboard user={user} params={await searchParams} />;
   if (user.role === "SALES_OFFICER") return <SoDashboard user={user} params={await searchParams} />;
+  if (user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER") return <TeamDashboard user={{ ...user, role: user.role }} />;
   if (user.role === "MARKETING_AGENT") {
     return (
       <div>

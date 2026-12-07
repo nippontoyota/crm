@@ -9,19 +9,34 @@ import {
 import { createUser, resetPassword, setUserActive, updateUser } from "./actions";
 
 export type UserRow = {
-  id: string; name: string; email: string; phone: string; employeeCode: string; role: Role; isActive: boolean; branchId: string;
+  id: string; name: string; email: string; phone: string; employeeCode: string; role: Role; isActive: boolean;
+  branchId: string; teamLeaderId: string;
 };
 
-type BranchOption = { value: string; label: string };
-const BranchesContext = createContext<BranchOption[]>([]);
+type Option = { value: string; label: string };
+type TeamOptions = {
+  branches: Option[];
+  /** Active Team Leaders, with their branch. */
+  teamLeaders: { id: string; name: string; branchId: string }[];
+  /** Active Sales Manager name per branch id. */
+  managers: Record<string, string>;
+};
+const TeamContext = createContext<TeamOptions>({ branches: [], teamLeaders: [], managers: {} });
 
-export function BranchesProvider({ branches, children }: { branches: BranchOption[]; children: React.ReactNode }) {
-  return <BranchesContext.Provider value={branches}>{children}</BranchesContext.Provider>;
+export function BranchesProvider({ children, ...team }: TeamOptions & { children: React.ReactNode }) {
+  return <TeamContext.Provider value={team}>{children}</TeamContext.Provider>;
 }
 
-const ROLE_CHOICES = ["CAC", "Sales Officer", "Marketing Agent"] as const;
-const ROLE_VALUE: Record<string, Role> = { CAC: "CAC", "Sales Officer": "SALES_OFFICER", "Marketing Agent": "MARKETING_AGENT" };
-const ROLE_CHOICE: Partial<Record<Role, string>> = { CAC: "CAC", SALES_OFFICER: "Sales Officer", MARKETING_AGENT: "Marketing Agent" };
+const ROLE_VALUE: Record<string, Role> = {
+  CAC: "CAC",
+  "Sales Officer": "SALES_OFFICER",
+  "Team Leader": "TEAM_LEADER",
+  "Sales Manager": "SALES_MANAGER",
+  "Marketing Agent": "MARKETING_AGENT",
+};
+const ROLE_CHOICES = Object.keys(ROLE_VALUE);
+const ROLE_CHOICE: Partial<Record<Role, string>> = Object.fromEntries(Object.entries(ROLE_VALUE).map(([k, v]) => [v, k]));
+const BRANCH_ROLES: Role[] = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"];
 
 function generatePassword() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
@@ -48,7 +63,9 @@ function PasswordInput({ error }: { error?: string }) {
 
 function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => void; onSaved: (msg: string) => void }) {
   const [state, action, pending] = useActionState<FormState, FormData>(user ? updateUser : createUser, undefined);
-  const branches = useContext(BranchesContext);
+  const { branches, teamLeaders, managers } = useContext(TeamContext);
+  const [branchId, setBranchId] = useState(user?.branchId ?? "");
+  const [teamLeaderId, setTeamLeaderId] = useState(user?.teamLeaderId ?? "");
   const [roleChoice, setRoleChoice] = useState(user ? ROLE_CHOICE[user.role] ?? "" : "CAC");
   const fe = state?.fieldErrors ?? {};
 
@@ -93,17 +110,42 @@ function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => v
             <input id="employeeCode" name="employeeCode" defaultValue={user?.employeeCode} className="input" placeholder="SO-101" />
           </Field>
         </div>
-        {role !== "CAC" && (
+        {role && BRANCH_ROLES.includes(role) && (
           <Field
             label="Branch"
             name="branchId"
             error={fe.branchId}
-            required={role === "SALES_OFFICER"}
-            hint={branches.length === 0 ? "No branches yet. Add them under Settings → Branches." : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer." : "Optional for this role."}
+            required
+            hint={
+              branches.length === 0 ? "No branches yet. Add them under Settings → Branches."
+              : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer."
+              : role === "TEAM_LEADER" ? (branchId ? `Reports to the branch's Sales Manager: ${managers[branchId] ?? "not added yet"}.` : "Reports to the branch's Sales Manager.")
+              : "Each branch has one Sales Manager. All Team Leaders of the branch report to them."
+            }
           >
-            <Select name="branchId" options={branches} defaultValue={user?.branchId} placeholder="No branch" />
+            <Select
+              name="branchId"
+              options={branches}
+              value={branchId}
+              onChange={(v) => { setBranchId(v); setTeamLeaderId(""); }}
+              placeholder="Select branch"
+            />
           </Field>
         )}
+        {role === "SALES_OFFICER" && (() => {
+          const options = teamLeaders.filter((t) => t.branchId === branchId).map((t) => ({ value: t.id, label: t.name }));
+          return (
+            <Field
+              label="Team Leader"
+              name="teamLeaderId"
+              error={fe.teamLeaderId}
+              required
+              hint={!branchId ? "Select the branch first." : options.length === 0 ? "No Team Leaders in this branch yet. Add the Team Leader first." : undefined}
+            >
+              <Select name="teamLeaderId" options={options} value={teamLeaderId} onChange={setTeamLeaderId} placeholder="Select Team Leader" disabled={!branchId} />
+            </Field>
+          );
+        })()}
         {!user && <PasswordInput error={fe.password} />}
       </div>
       <DrawerFooter onCancel={onClose} pending={pending} submitLabel={user ? "Save changes" : "Create user"} />

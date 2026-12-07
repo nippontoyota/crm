@@ -51,6 +51,9 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }, { href: "/leads/new", label: "Add Lead", icon: Plus }] }];
     case "SALES_OFFICER":
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
+    case "TEAM_LEADER":
+    case "SALES_MANAGER":
+      return [{ items: [dashboard, { href: "/leads", label: "Team Leads", icon: List, exact: true }] }];
   }
 }
 

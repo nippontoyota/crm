@@ -15,6 +15,8 @@ enum Role {
   CAC
   SALES_OFFICER
   MARKETING_AGENT
+  TEAM_LEADER
+  SALES_MANAGER
 }
 
 enum LeadStatus {
@@ -50,6 +52,11 @@ model User {
 
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  /// Sales Officers report to a Team Leader. A Team Leader reports to their branch's Sales Manager.
+  teamLeaderId String?
+  teamLeader   User?   @relation("TeamMembers", fields: [teamLeaderId], references: [id], onDelete: SetNull)
+  teamMembers  User[]  @relation("TeamMembers")
 
   createdById  String?
   createdBy    User?   @relation("CreatedUsers", fields: [createdById], references: [id], onDelete: SetNull)

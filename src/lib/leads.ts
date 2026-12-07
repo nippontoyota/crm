@@ -133,6 +133,11 @@ export function leadScope(user: { id: string; role: string }): Prisma.LeadWhereI
       return { salesOfficerId: user.id };
     case "MARKETING_AGENT":
       return { createdById: user.id };
+    case "TEAM_LEADER":
+      return { salesOfficer: { teamLeaderId: user.id } };
+    case "SALES_MANAGER":
+      // Every lead of the branch they manage.
+      return { branch: { users: { some: { id: user.id, role: "SALES_MANAGER" } } } };
     default:
       return { id: -1 };
   }

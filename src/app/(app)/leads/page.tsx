@@ -16,10 +16,12 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
     redirect(`/dashboard?${qs}`);
   }
 
-  const title = user.role === "ADMIN" ? "All Leads" : "My Leads";
+  const title = { ADMIN: "All Leads", MARKETING_AGENT: "My Leads", TEAM_LEADER: "Team Leads", SALES_MANAGER: "Branch Leads" }[user.role];
   const description = {
     ADMIN: "Every lead in the system. Select leads to assign or reassign them to CAC.",
     MARKETING_AGENT: "Leads you have added. They are shared with the CAC team automatically.",
+    TEAM_LEADER: "Leads handed to the Sales Officers in your team.",
+    SALES_MANAGER: "Every lead of your branch.",
   }[user.role];
 
   return (
@@ -36,7 +38,9 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
                 <Link href="/leads/upload" className="btn-secondary"><Upload size={16} /> Upload Excel</Link>
               </>
             )}
-            <Link href="/leads/new" className="btn-primary"><Plus size={16} /> Add lead</Link>
+            {(user.role === "ADMIN" || user.role === "MARKETING_AGENT") && (
+              <Link href="/leads/new" className="btn-primary"><Plus size={16} /> Add lead</Link>
+            )}
           </>
         }
       />

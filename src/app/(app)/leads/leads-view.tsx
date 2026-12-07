@@ -35,8 +35,8 @@ type Props = {
 /** Filterable, paginated list of leads, limited to what the user may see. */
 export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
   const isAdmin = user.role === "ADMIN";
-  // Sales Officers see their own stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
-  const isSo = user.role === "SALES_OFFICER";
+  // Sales Officers (and their Team Leaders / Sales Managers) see the sales stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
+  const isSo = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"].includes(user.role);
   const isAgent = user.role === "MARKETING_AGENT";
   const statusLabels: Record<string, string> = isSo ? SO_STATUS_LABELS : STATUS_LABELS;
   const page = Math.max(1, Number(params.page) || 1);

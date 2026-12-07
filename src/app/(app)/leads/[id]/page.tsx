@@ -73,11 +73,13 @@ export default async function LeadDetailPage({
 
   const canAct = user.role === "ADMIN" || (user.role === "CAC" && lead.cacId === user.id);
   const isSo = user.role === "SALES_OFFICER";
+  // Sales Officers and the people they report to see the lead through the sales stage.
+  const salesView = isSo || user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER";
   const canActSo = !!lead.salesOfficerId && (user.role === "ADMIN" || (isSo && lead.salesOfficerId === user.id));
   const soStatus = lead.soStatus ?? (lead.salesOfficerId ? "FRESH" : null);
   // Sales Officers work with their own follow-up dates and remarks.
-  const followUpAt = isSo ? lead.soNextFollowUpAt : lead.nextFollowUpAt;
-  const remarks = isSo ? lead.soRemarks : lead.lastRemarks;
+  const followUpAt = salesView ? lead.soNextFollowUpAt : lead.nextFollowUpAt;
+  const remarks = salesView ? lead.soRemarks : lead.lastRemarks;
   const soOutcome =
     soStatus === "BOOKED" ? `Booked · Order ID ${lead.orderId}`
     : soStatus === "RETAILED" ? `Retailed · DN Number ${lead.dnNumber}`
@@ -128,9 +130,9 @@ export default async function LeadDetailPage({
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
               {lead.name}
-              {!isSo && <Badge className={STATUS_BADGE[lead.status]}>{STATUS_LABELS[lead.status]}</Badge>}
+              {!salesView && <Badge className={STATUS_BADGE[lead.status]}>{STATUS_LABELS[lead.status]}</Badge>}
               {soStatus && (
-                <Badge className={SO_STATUS_BADGE[soStatus]}>{isSo ? "" : "Sales: "}{SO_STATUS_LABELS[soStatus]}</Badge>
+                <Badge className={SO_STATUS_BADGE[soStatus]}>{salesView ? "" : "Sales: "}{SO_STATUS_LABELS[soStatus]}</Badge>
               )}
               {lead.testDriveDone && <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-200">✓ Test drive</Badge>}
               {lead.leadCategory && <Badge className={CATEGORY_BADGE[lead.leadCategory] ?? ""}>{lead.leadCategory}</Badge>}
@@ -225,7 +227,7 @@ export default async function LeadDetailPage({
                   <Cell label="Test drive done" value={lead.testDriveDoneAt ? formatDateTime(lead.testDriveDoneAt) : "No"} />
                   <Cell label="Order ID" value={lead.orderId && `${lead.orderId} · ${lead.bookedAt ? formatDate(lead.bookedAt) : ""}`} />
                   <Cell label="DN Number" value={lead.dnNumber && `${lead.dnNumber} · ${lead.retailedAt ? formatDate(lead.retailedAt) : ""}`} />
-                  {!isSo && <Cell label="SO follow-up" value={lead.soNextFollowUpAt && formatDate(lead.soNextFollowUpAt)} />}
+                  {!salesView && <Cell label="SO follow-up" value={lead.soNextFollowUpAt && formatDate(lead.soNextFollowUpAt)} />}
                 </>
               )}
             </dl>

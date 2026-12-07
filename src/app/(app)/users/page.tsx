@@ -27,21 +27,34 @@ export default async function UsersPage({
   if (status === "active") where.isActive = true;
   if (status === "disabled") where.isActive = false;
 
-  const [users, branches] = await Promise.all([
+  const [users, branches, leaders] = await Promise.all([
     prisma.user.findMany({
       where,
       orderBy: [{ role: "asc" }, { createdAt: "desc" }],
-      include: { branch: { select: { name: true } } },
+      include: { branch: { select: { name: true } }, teamLeader: { select: { name: true } } },
     }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.user.findMany({
+      where: { role: { in: ["TEAM_LEADER", "SALES_MANAGER"] }, isActive: true, branchId: { not: null } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, role: true, branchId: true },
+    }),
   ]);
+  const teamLeaders = leaders.filter((l) => l.role === "TEAM_LEADER").map((l) => ({ id: l.id, name: l.name, branchId: l.branchId! }));
+  const managers: Record<string, string> = Object.fromEntries(
+    leaders.filter((l) => l.role === "SALES_MANAGER").map((l) => [l.branchId!, l.name]),
+  );
+  const reportsTo = (u: (typeof users)[number]) =>
+    u.role === "SALES_OFFICER" ? u.teamLeader?.name ?? <span className="text-amber-600">Not set</span>
+    : u.role === "TEAM_LEADER" ? (u.branchId && managers[u.branchId]) ?? <span className="text-amber-600">No Sales Manager</span>
+    : "—";
 
   return (
-    <BranchesProvider branches={branches.map((b) => ({ value: b.id, label: b.name }))}>
+    <BranchesProvider branches={branches.map((b) => ({ value: b.id, label: b.name }))} teamLeaders={teamLeaders} managers={managers}>
       <PageHeader
         crumb="Admin / Users"
         title="Users"
-        description="Create and manage CAC, Sales Officer and Marketing Agent accounts."
+        description="Create and manage CAC, Sales Officer, Team Leader, Sales Manager and Marketing Agent accounts."
         actions={<AddUserButton />}
       />
 
@@ -72,6 +85,7 @@ export default async function UsersPage({
                 <th className="px-4 py-3">User</th>
                 <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">Branch</th>
+                <th className="px-4 py-3">Reports to</th>
                 <th className="px-4 py-3">Employee code</th>
                 <th className="px-4 py-3">Phone</th>
                 <th className="px-4 py-3">Status</th>
@@ -97,8 +111,9 @@ export default async function UsersPage({
                   </td>
                   <td className="px-4 py-3"><Badge className={ROLE_BADGE[u.role]}>{ROLE_LABELS[u.role]}</Badge></td>
                   <td className="px-4 py-3 text-slate-600">
-                    {u.branch?.name ?? (u.role === "SALES_OFFICER" ? <span className="text-amber-600">Not set</span> : "—")}
+                    {u.branch?.name ?? (["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"].includes(u.role) ? <span className="text-amber-600">Not set</span> : "—")}
                   </td>
+                  <td className="px-4 py-3 text-slate-600">{reportsTo(u)}</td>
                   <td className="px-4 py-3 text-slate-600">{u.employeeCode ?? "—"}</td>
                   <td className="px-4 py-3 text-slate-600">{u.phone ?? "—"}</td>
                   <td className="px-4 py-3">
@@ -113,7 +128,7 @@ export default async function UsersPage({
                     <RowActions
                       user={{
                         id: u.id, name: u.name, email: u.email, phone: u.phone ?? "", employeeCode: u.employeeCode ?? "",
-                        role: u.role, isActive: u.isActive, branchId: u.branchId ?? "",
+                        role: u.role, isActive: u.isActive, branchId: u.branchId ?? "", teamLeaderId: u.teamLeaderId ?? "",
                       }}
                       isSelf={u.id === me.id}
                     />
@@ -122,7 +137,7 @@ export default async function UsersPage({
               ))}
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={9}>
+                  <td colSpan={10}>
                     <EmptyState title="No users found" description="Try a different search, or add a new user." />
                   </td>
                 </tr>
