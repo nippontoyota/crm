@@ -69,12 +69,22 @@ model User {
   uploads        LeadUpload[]
 }
 
+/// A group of branches.
+model Cluster {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  branches  Branch[]
+}
+
 model Branch {
   id        String   @id @default(cuid())
   name      String   @unique
   city      String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+  clusterId String?
+  cluster   Cluster? @relation(fields: [clusterId], references: [id], onDelete: SetNull)
   users     User[]
   leads     Lead[]
 }

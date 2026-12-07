@@ -5,9 +5,9 @@ import { Pencil, Plus } from "lucide-react";
 import { Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
 import { saveBranch, setBranchActive } from "../actions";
 
-type Branch = { id: string; name: string; city: string };
+type Branch = { id: string; name: string; city: string; cluster: string };
 
-function BranchForm({ branch, onDone }: { branch?: Branch; onDone: (msg?: string) => void }) {
+function BranchForm({ branch, clusters, onDone }: { branch?: Branch; clusters: string[]; onDone: (msg?: string) => void }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveBranch, undefined);
   useEffect(() => {
     if (state?.ok) onDone(state.message);
@@ -24,13 +24,19 @@ function BranchForm({ branch, onDone }: { branch?: Branch; onDone: (msg?: string
         <Field label="City" name="city" error={fe.city}>
           <input id="city" name="city" defaultValue={branch?.city} className="input" placeholder="e.g. Kochi" />
         </Field>
+        <Field label="Cluster" name="cluster" error={fe.cluster} hint="Pick an existing cluster or type a new one." required>
+          <input id="cluster" name="cluster" list="cluster-options" defaultValue={branch?.cluster} className="input" placeholder="e.g. Central Kerala" autoComplete="off" />
+          <datalist id="cluster-options">
+            {clusters.map((c) => <option key={c} value={c} />)}
+          </datalist>
+        </Field>
       </div>
       <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel={branch ? "Save" : "Add branch"} />
     </form>
   );
 }
 
-export function BranchButton({ branch }: { branch?: Branch }) {
+export function BranchButton({ branch, clusters }: { branch?: Branch; clusters: string[] }) {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   return (
@@ -42,7 +48,7 @@ export function BranchButton({ branch }: { branch?: Branch }) {
       )}
       {open && (
         <Drawer title={branch ? "Edit branch" : "Add branch"} onClose={() => setOpen(false)}>
-          <BranchForm branch={branch} onDone={(m) => { setOpen(false); if (m) setToast(m); }} />
+          <BranchForm branch={branch} clusters={clusters} onDone={(m) => { setOpen(false); if (m) setToast(m); }} />
         </Drawer>
       )}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}

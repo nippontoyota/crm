@@ -20,20 +20,26 @@ const BranchSchema = z.object({
   id: optionalString(),
   name: z.string().trim().min(2, "Enter a branch name").max(60),
   city: optionalString(z.string().max(60)),
+  cluster: z.string({ message: "Enter the cluster" }).trim().min(2, "Enter the cluster").max(60),
 });
 
 export async function saveBranch(_: FormState, fd: FormData): Promise<FormState> {
   await assertRole("ADMIN");
   const parsed = BranchSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { id, name, city } = parsed.data;
+  const { id, name, city, cluster } = parsed.data;
+  // Reuse a cluster with the same name (any case), otherwise create it.
+  const existing = await prisma.cluster.findFirst({ where: { name: { equals: cluster, mode: "insensitive" } }, select: { id: true } });
+  const clusterId = existing?.id ?? (await prisma.cluster.create({ data: { name: cluster }, select: { id: true } })).id;
   try {
-    if (id) await prisma.branch.update({ where: { id }, data: { name, city: city ?? null } });
-    else await prisma.branch.create({ data: { name, city } });
+    if (id) await prisma.branch.update({ where: { id }, data: { name, city: city ?? null, clusterId } });
+    else await prisma.branch.create({ data: { name, city, clusterId } });
   } catch (e) {
     if (isUnique(e)) return { fieldErrors: { name: "A branch with this name already exists" } };
     throw e;
   }
+  // Remove clusters that no longer have any branch (e.g. after a rename).
+  await prisma.cluster.deleteMany({ where: { branches: { none: {} } } });
   revalidatePath("/settings/branches");
   return { ok: true, message: id ? "Branch updated" : `Branch "${name}" added` };
 }
