@@ -4,13 +4,22 @@ import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
 import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
-import { DrillProvider, LeadCount, type DrillLead } from "./lead-drill";
+import { DrillProvider, LeadCount, PieChart, type DrillLead } from "./lead-drill";
 
 /** E-T-B-R lead ids: Enquiries, Test drives done, Bookings (incl. those since retailed), Retails. */
 type Etbr = { e: number[]; t: number[]; b: number[]; r: number[] };
 type Row = Etbr & { key: string; label: string; sub?: string };
 const zero = (): Etbr => ({ e: [], t: [], b: [], r: [] });
 const merge = (a: Etbr, b: Etbr): Etbr => ({ e: [...a.e, ...b.e], t: [...a.t, ...b.t], b: [...a.b, ...b.b], r: [...a.r, ...b.r] });
+/** Trade-in answers in a fixed order and colour (validated categorical slots 1-3; grey = not captured). */
+const TRADE_IN = [
+  { value: "Yes", label: "Yes", color: "#257de0" },
+  { value: "Additional", label: "Additional", color: "#f47230" },
+  { value: "First Time", label: "Buying for first time", color: "#00b894" },
+] as const;
+const NOT_CAPTURED = { label: "Not captured", color: "#94a3b8" };
+const tradeInLabel = (v: string | null) => TRADE_IN.find((t) => t.value === v)?.label ?? NOT_CAPTURED.label;
+
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
 /** Team Leader / Sales Manager home: KPI cards, ETBR reports and lost-lead analysis for their team. */
@@ -38,7 +47,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       select: {
         id: true, name: true, phone: true, salesOfficer: { select: { name: true } },
         salesOfficerId: true, soStatus: true, soReason: true, soDetail: true, source: true,
-        testDriveDone: true, bookedAt: true, retailedAt: true, model: { select: { name: true } },
+        testDriveDone: true, bookedAt: true, retailedAt: true, tradeIn: true, tradeInMake: true, tradeInModel: true, model: { select: { name: true } },
       },
     }),
   ]);
@@ -117,6 +126,27 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const sorted = (m: Map<string, Etbr>): Row[] =>
     [...m].map(([k, v]) => ({ key: k, label: k, ...v })).sort((a, b) => b.e.length - a.e.length || a.label.localeCompare(b.label));
 
+  /* ---------- Trade-in analysis ---------- */
+  const byTradeIn = new Map<string, Etbr>();
+  const vehicles = new Map<string, number[]>();
+  const soTrade = new Map<string, Map<string, number[]>>();
+  for (const l of leads) {
+    const label = tradeInLabel(l.tradeIn);
+    add(byTradeIn, label, l);
+    if (l.tradeIn === "Yes") {
+      const car = [l.tradeInMake, l.tradeInModel].filter(Boolean).join(" ") || "Not given";
+      vehicles.set(car, [...(vehicles.get(car) ?? []), l.id]);
+    }
+    const m = soTrade.get(l.salesOfficerId!) ?? new Map<string, number[]>();
+    m.set(label, [...(m.get(label) ?? []), l.id]);
+    soTrade.set(l.salesOfficerId!, m);
+  }
+  const tradeLabels = [...TRADE_IN.map((t) => t.label), NOT_CAPTURED.label];
+  const tradeRows: Row[] = tradeLabels.filter((k) => byTradeIn.has(k)).map((k) => ({ key: k, label: k, ...byTradeIn.get(k)! }));
+  const pieSlices = [...TRADE_IN, NOT_CAPTURED].map((t) => ({ label: t.label, color: t.color, ids: byTradeIn.get(t.label)?.e ?? [] }));
+  const showNotCaptured = byTradeIn.has(NOT_CAPTURED.label);
+  const soTradeCols = showNotCaptured ? tradeLabels : tradeLabels.slice(0, 3);
+
   /* ---------- Lost leads analysis ---------- */
   const lostLeads = leads.filter((l) => l.soStatus === "LOST");
   const lostBy = new Map<string, number[]>();
@@ -166,7 +196,85 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       <EtbrTable title="Model wise ETBR" firstColumn="Model" rows={sorted(byModel)} empty="No leads yet." />
       <EtbrTable title="Source wise ETBR" firstColumn="Source" rows={sorted(bySource)} empty="No leads yet." />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <h2 className="mt-10 text-lg font-semibold">Trade-in analysis</h2>
+      <div className="mt-3 grid gap-6 lg:grid-cols-3">
+        <div className="card lg:col-span-2">
+          <Heading title="Trade-in distribution" note={`Total enquiries: ${leads.length} · click a slice to see those leads`} />
+          <div className="p-4">
+            <PieChart title="Trade-in" slices={pieSlices} />
+          </div>
+        </div>
+        <div className="card overflow-x-auto">
+          <Heading title="Cars offered in exchange" note="Leads with trade-in: Yes" />
+          <table className="w-full whitespace-nowrap text-sm">
+            <thead className={THEAD}>
+              <tr>
+                <th className="px-4 py-3">Make & model</th>
+                <th className="px-4 py-3 text-right">Leads</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {desc(vehicles).map(([car, ids]) => (
+                <tr key={car}>
+                  <td className="px-4 py-3">{car}</td>
+                  <td className="px-4 py-2.5 text-right"><LeadCount ids={ids} title={`Exchange: ${car}`} /></td>
+                </tr>
+              ))}
+              {vehicles.size === 0 && <EmptyRow cols={2} text="No exchange vehicles yet." />}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <EtbrTable title="Trade-in wise ETBR" firstColumn="Trade-in" rows={tradeRows} empty="No leads yet." />
+
+      <div className="card mt-6 overflow-x-auto">
+        <Heading title="Sales Officer wise trade-in leads" note="Click a number to see those leads" />
+        <table className="w-full whitespace-nowrap text-sm">
+          <thead className={THEAD}>
+            <tr>
+              <th className="px-4 py-3">Sales Officer</th>
+              {isManager && <th className="px-4 py-3">Team Leader</th>}
+              {soTradeCols.map((c) => <th key={c} className="px-4 py-3 text-right">{c}</th>)}
+              <th className="px-4 py-3 text-right">Total</th>
+              <th className="px-4 py-3 text-right" title="Yes ÷ Total">Exchange %</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {officers.map((o) => {
+              const m = soTrade.get(o.id);
+              const all = soTradeCols.flatMap((c) => m?.get(c) ?? []);
+              const yes = m?.get("Yes") ?? [];
+              return (
+                <tr key={o.id}>
+                  <td className="px-4 py-3 font-medium text-slate-900">{o.name}</td>
+                  {isManager && <td className="px-4 py-3 text-slate-600">{o.teamLeader?.name ?? "No Team Leader"}</td>}
+                  {soTradeCols.map((c) => (
+                    <td key={c} className="px-4 py-2.5 text-right"><LeadCount ids={m?.get(c) ?? []} title={`${o.name} · ${c}`} /></td>
+                  ))}
+                  <td className="px-4 py-2.5 text-right"><LeadCount ids={all} title={`${o.name} · all leads`} /></td>
+                  <td className="px-4 py-3 text-right text-slate-600">{pct(yes.length, all.length)}</td>
+                </tr>
+              );
+            })}
+            {officers.length === 0 && <EmptyRow cols={soTradeCols.length + (isManager ? 4 : 3)} text="No Sales Officers yet." />}
+          </tbody>
+          {officers.length > 0 && (
+            <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold">
+              <tr>
+                <td className="px-4 py-3" colSpan={isManager ? 2 : 1}>Total</td>
+                {soTradeCols.map((c) => (
+                  <td key={c} className="px-4 py-2.5 text-right"><LeadCount ids={byTradeIn.get(c)?.e ?? []} title={`Total · ${c}`} /></td>
+                ))}
+                <td className="px-4 py-2.5 text-right"><LeadCount ids={leads.map((l) => l.id)} title="All team leads" /></td>
+                <td className="px-4 py-3 text-right">{pct(byTradeIn.get("Yes")?.e.length ?? 0, leads.length)}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+
+      <h2 className="mt-10 text-lg font-semibold">Lost leads</h2>
+      <div className="mt-3 grid gap-6 lg:grid-cols-2">
         <div className="card overflow-x-auto">
           <Heading title="Lost leads analysis" note={`${lostLeads.length} lost of ${leads.length} leads (${pct(lostLeads.length, leads.length)})`} />
           <table className="w-full whitespace-nowrap text-sm">
