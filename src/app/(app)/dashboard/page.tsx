@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
+import { AgentStats } from "../leads/agent-stats";
 import type { LeadsSearchParams } from "../leads/leads-view";
 import { CacDashboard } from "./cac-dashboard";
 import { SoDashboard } from "./so-dashboard";
@@ -18,6 +19,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   if (user.role === "CAC") return <CacDashboard user={user} params={await searchParams} />;
   if (user.role === "SALES_OFFICER") return <SoDashboard user={user} params={await searchParams} />;
+  if (user.role === "MARKETING_AGENT") {
+    return (
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold">Welcome, {user.name.split(" ")[0]}</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Signed in as <span className="font-medium text-slate-700">{ROLE_LABELS[user.role]}</span>
+            </p>
+          </div>
+          <div className="flex gap-3">
+            <Link href="/leads" className="btn-secondary"><List size={16} /> My leads</Link>
+            <Link href="/leads/new" className="btn-primary"><Plus size={16} /> Add lead</Link>
+          </div>
+        </div>
+        <AgentStats userId={user.id} />
+      </div>
+    );
+  }
 
   const scope = leadScope(user);
   const count = (where: Prisma.LeadWhereInput) => prisma.lead.count({ where: { AND: [scope, where] } });
@@ -51,15 +71,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       { href: "/leads/new", label: "Add a lead", icon: Plus },
       { href: "/leads", label: "All leads", icon: List },
     ];
-  } else {
-    // Marketing Agent
-    const [total, thisMonth, qualified] = await Promise.all([count({}), count({ createdAt: { gte: month } }), count({ status: "QUALIFIED" })]);
-    stats = [
-      { label: "Leads added this month", value: thisMonth, icon: Plus, href: "/leads" },
-      { label: "Total leads added", value: total, icon: List, href: "/leads" },
-      { label: "Qualified by CAC", value: qualified, icon: CheckCircle2, href: "/leads?status=QUALIFIED", tone: "text-emerald-700" },
-    ];
-    quick = [{ href: "/leads/new", label: "Add a lead", icon: Plus }];
   }
 
   return (

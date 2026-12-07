@@ -214,6 +214,7 @@ export default async function LeadDetailPage({
               <Cell label="Last action" value={lead.lastActionAt && formatDateTime(lead.lastActionAt)} />
               <Cell label="Received" value={formatDateTime(lead.createdAt)} />
               <Cell label="Added by" value={lead.createdBy?.name ?? `${lead.source} API`} />
+              {lead.eventName && <Cell label="Event" value={lead.eventName} />}
               <Cell label="Campaign" value={lead.campaign} />
               <Cell label="Source ref." value={lead.sourceRef} />
               <Cell label="Email" value={lead.email} />

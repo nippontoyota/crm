@@ -40,7 +40,12 @@ export function AddLeadForm({
             <input id="city" name="city" className="input" />
           </Field>
           {role === "MARKETING_AGENT" ? (
-            <input type="hidden" name="source" value="Marketing Agent" />
+            <>
+              <input type="hidden" name="source" value="Marketing Agent" />
+              <Field label="Event name" name="eventName" error={fe.eventName} required>
+                <input id="eventName" name="eventName" className="input" placeholder="e.g. Lulu Mall display" />
+              </Field>
+            </>
           ) : (
             <Field label="Lead source" name="source" error={fe.source} required>
               <Select name="source" options={isSo ? SO_LEAD_SOURCES : MANUAL_SOURCES} defaultValue={isCac ? "Walk-in" : undefined} />

@@ -37,6 +37,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   const isAdmin = user.role === "ADMIN";
   // Sales Officers see their own stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
   const isSo = user.role === "SALES_OFFICER";
+  const isAgent = user.role === "MARKETING_AGENT";
   const statusLabels: Record<string, string> = isSo ? SO_STATUS_LABELS : STATUS_LABELS;
   const page = Math.max(1, Number(params.page) || 1);
 
@@ -135,7 +136,8 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input name="q" defaultValue={params.q} placeholder="Search name, phone or lead no." className="input pl-9" />
         </div>
-        {showStatusFilter && (
+        {/* Marketing Agents only search; their KPI cards cover the rest. */}
+        {!isAgent && showStatusFilter && (
           <select name="status" defaultValue={params.status ?? ""} className="input w-auto">
             <option value="">All statuses</option>
             {Object.entries(statusLabels).map(([v, l]) => (
@@ -143,18 +145,22 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
             ))}
           </select>
         )}
-        <select name="source" defaultValue={params.source ?? ""} className="input w-auto">
-          <option value="">All sources</option>
-          {LEAD_SOURCES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        <select name="category" defaultValue={params.category ?? ""} className="input w-auto">
-          <option value="">Hot / Warm / Cold</option>
-          {LEAD_CATEGORIES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+        {!isAgent && (
+          <>
+            <select name="source" defaultValue={params.source ?? ""} className="input w-auto">
+              <option value="">All sources</option>
+              {LEAD_SOURCES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select name="category" defaultValue={params.category ?? ""} className="input w-auto">
+              <option value="">Hot / Warm / Cold</option>
+              {LEAD_CATEGORIES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </>
+        )}
         {isAdmin && (
           <select name="cac" defaultValue={params.cac ?? ""} className="input w-auto">
             <option value="">All CAC</option>

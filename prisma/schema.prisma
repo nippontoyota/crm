@@ -127,6 +127,8 @@ model Lead {
   source       String
   sourceRef    String?
   campaign     String?
+  /// Event where a marketing agent collected the lead.
+  eventName    String?
   /// Free text that came with the enquiry (from the source, the uploader or the marketing agent).
   enquiryNote  String?
   status       LeadStatus @default(FRESH)

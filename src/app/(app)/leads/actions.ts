@@ -223,10 +223,17 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     if (cac === "none") assignment = { mode: "none" };
     else if (cac !== "round_robin") assignment = { mode: "cac", cacId: cac };
   }
+  const isAgent = user.role === "MARKETING_AGENT";
+  const eventName = String(fd.get("eventName") ?? "").trim();
+  if (isAgent && !eventName) errors.eventName = "Enter the event name";
+  else if (eventName.length > 120) errors.eventName = "Keep it under 120 characters";
   if (Object.keys(errors).length || !contact.success) return { fieldErrors: errors };
 
-  const source = user.role === "MARKETING_AGENT" ? "Marketing Agent" : contact.data.source;
-  const [id] = await createLeads([{ ...contact.data, source, phone, modelId: modelId ?? null }], { assignment, createdById: user.id });
+  const source = isAgent ? "Marketing Agent" : contact.data.source;
+  const [id] = await createLeads(
+    [{ ...contact.data, source, phone, modelId: modelId ?? null, eventName: isAgent ? eventName : null }],
+    { assignment, createdById: user.id },
+  );
   revalidateLeads();
   redirect(`/leads/${id}?created=1`);
 }

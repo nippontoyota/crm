@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Download, Plus, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/page-header";
+import { AgentStats } from "./agent-stats";
 import { LeadsView, type LeadsSearchParams } from "./leads-view";
 
 export default async function AllLeadsPage({ searchParams }: { searchParams: Promise<LeadsSearchParams> }) {
@@ -39,6 +40,7 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
           </>
         }
       />
+      {user.role === "MARKETING_AGENT" && <AgentStats userId={user.id} />}
       <LeadsView
         user={user}
         path="/leads"

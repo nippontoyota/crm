@@ -49,6 +49,7 @@ export type NewLeadInput = {
   source: string;
   sourceRef?: string | null;
   campaign?: string | null;
+  eventName?: string | null;
   enquiryNote?: string | null;
   modelId?: string | null;
 };
