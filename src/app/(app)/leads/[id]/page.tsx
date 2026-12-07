@@ -114,8 +114,8 @@ export default async function LeadDetailPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link href={user.role === "CAC" || isSo ? "/dashboard" : "/leads"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft size={14} /> {user.role === "CAC" || isSo ? "Dashboard" : "Leads"}
+      <Link href={user.role === "CAC" || salesView ? "/dashboard" : "/leads"} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <ArrowLeft size={14} /> {user.role === "CAC" || salesView ? "Dashboard" : "Leads"}
       </Link>
 
       {created && (

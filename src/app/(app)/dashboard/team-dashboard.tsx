@@ -3,11 +3,14 @@ import { BadgeCheck, CalendarClock, Car, CircleDashed, List, XCircle, type Lucid
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
+import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
+import { DrillProvider, LeadCount, type DrillLead } from "./lead-drill";
 
-/** E-T-B-R counts: Enquiries, Test drives done, Bookings (incl. those since retailed), Retails. */
-type Etbr = { e: number; t: number; b: number; r: number };
+/** E-T-B-R lead ids: Enquiries, Test drives done, Bookings (incl. those since retailed), Retails. */
+type Etbr = { e: number[]; t: number[]; b: number[]; r: number[] };
 type Row = Etbr & { key: string; label: string; sub?: string };
-const zero = (): Etbr => ({ e: 0, t: 0, b: 0, r: 0 });
+const zero = (): Etbr => ({ e: [], t: [], b: [], r: [] });
+const merge = (a: Etbr, b: Etbr): Etbr => ({ e: [...a.e, ...b.e], t: [...a.t, ...b.t], b: [...a.b, ...b.b], r: [...a.r, ...b.r] });
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
 /** Team Leader / Sales Manager home: KPI cards, ETBR reports and lost-lead analysis for their team. */
@@ -31,7 +34,9 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       : Promise.resolve([]),
     prisma.lead.findMany({
       where: { AND: [leadScope(user), { salesOfficerId: { not: null } }] },
+      orderBy: { id: "desc" },
       select: {
+        id: true, name: true, phone: true, salesOfficer: { select: { name: true } },
         salesOfficerId: true, soStatus: true, soReason: true, soDetail: true, source: true,
         testDriveDone: true, bookedAt: true, retailedAt: true, model: { select: { name: true } },
       },
@@ -57,13 +62,23 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     { label: "Retailed", value: stage.retailed, icon: Car, href: "/leads?status=RETAILED" },
   ];
 
+  const drill: Record<number, DrillLead> = Object.fromEntries(
+    leads.map((l) => {
+      const s = l.soStatus ?? "FRESH";
+      return [l.id, {
+        id: l.id, no: leadNo(l.id), name: l.name, phone: l.phone, stage: SO_STATUS_LABELS[s], stageBadge: SO_STATUS_BADGE[s],
+        salesOfficer: l.salesOfficer?.name ?? "—", model: l.model?.name ?? null, testDrive: l.testDriveDone,
+      }];
+    }),
+  );
+
   /* ---------- ETBR reports ---------- */
   const add = (map: Map<string, Etbr>, key: string, l: (typeof leads)[number]) => {
     const c = map.get(key) ?? zero();
-    c.e++;
-    if (l.testDriveDone) c.t++;
-    if (l.bookedAt || l.retailedAt) c.b++;
-    if (l.retailedAt) c.r++;
+    c.e.push(l.id);
+    if (l.testDriveDone) c.t.push(l.id);
+    if (l.bookedAt || l.retailedAt) c.b.push(l.id);
+    if (l.retailedAt) c.r.push(l.id);
     map.set(key, c);
   };
   const bySo = new Map<string, Etbr>();
@@ -88,8 +103,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     teamSize.set(key, (teamSize.get(key) ?? 0) + 1);
     const c = bySo.get(o.id);
     if (!c) continue;
-    const t = byTl.get(key) ?? zero();
-    byTl.set(key, { e: t.e + c.e, t: t.t + c.t, b: t.b + c.b, r: t.r + c.r });
+    byTl.set(key, merge(byTl.get(key) ?? zero(), c));
   }
   const tlRows: Row[] = teamLeaders.map((t) => ({
     key: t.id,
@@ -101,21 +115,22 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     tlRows.push({ key: "none", label: "No Team Leader", sub: String(teamSize.get("none")), ...(byTl.get("none") ?? zero()) });
 
   const sorted = (m: Map<string, Etbr>): Row[] =>
-    [...m].map(([k, v]) => ({ key: k, label: k, ...v })).sort((a, b) => b.e - a.e || a.label.localeCompare(b.label));
+    [...m].map(([k, v]) => ({ key: k, label: k, ...v })).sort((a, b) => b.e.length - a.e.length || a.label.localeCompare(b.label));
 
   /* ---------- Lost leads analysis ---------- */
   const lostLeads = leads.filter((l) => l.soStatus === "LOST");
-  const lostBy = new Map<string, number>();
-  const lostTo = new Map<string, number>();
+  const lostBy = new Map<string, number[]>();
+  const lostTo = new Map<string, number[]>();
+  const push = (m: Map<string, number[]>, k: string, id: number) => m.set(k, [...(m.get(k) ?? []), id]);
   for (const l of lostLeads) {
     const reason = l.soReason ?? "Not given";
-    lostBy.set(reason, (lostBy.get(reason) ?? 0) + 1);
-    if (l.soDetail) lostTo.set(`${reason}: ${l.soDetail}`, (lostTo.get(`${reason}: ${l.soDetail}`) ?? 0) + 1);
+    push(lostBy, reason, l.id);
+    if (l.soDetail) push(lostTo, `${reason}: ${l.soDetail}`, l.id);
   }
-  const desc = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const desc = (m: Map<string, number[]>) => [...m].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
 
   return (
-    <div>
+    <DrillProvider leads={drill}>
       <h1 className="text-2xl font-semibold">Welcome, {user.name.split(" ")[0]}</h1>
       <p className="mt-1 text-sm text-slate-500">
         <span className="font-medium text-slate-700">{ROLE_LABELS[user.role]}</span>
@@ -163,11 +178,11 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {desc(lostBy).map(([reason, n]) => (
+              {desc(lostBy).map(([reason, ids]) => (
                 <tr key={reason}>
                   <td className="px-4 py-3">{reason}</td>
-                  <td className="px-4 py-3 text-right font-medium">{n}</td>
-                  <td className="px-4 py-3 text-right text-slate-600">{pct(n, lostLeads.length)}</td>
+                  <td className="px-4 py-3 text-right"><LeadCount ids={ids} title={`Lost: ${reason}`} /></td>
+                  <td className="px-4 py-3 text-right text-slate-600">{pct(ids.length, lostLeads.length)}</td>
                 </tr>
               ))}
               {lostLeads.length === 0 && <EmptyRow cols={3} text="No lost leads." />}
@@ -184,10 +199,10 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {desc(lostTo).map(([to, n]) => (
+              {desc(lostTo).map(([to, ids]) => (
                 <tr key={to}>
                   <td className="px-4 py-3">{to}</td>
-                  <td className="px-4 py-3 text-right font-medium">{n}</td>
+                  <td className="px-4 py-3 text-right"><LeadCount ids={ids} title={`Lost to ${to}`} /></td>
                 </tr>
               ))}
               {lostTo.size === 0 && <EmptyRow cols={2} text="No competitor or co-dealer losses." />}
@@ -195,7 +210,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
           </table>
         </div>
       </div>
-    </div>
+    </DrillProvider>
   );
 }
 
@@ -218,23 +233,27 @@ function EmptyRow({ cols, text }: { cols: number; text: string }) {
   );
 }
 
+const COLUMNS = [
+  { k: "e", label: "Enquiry" },
+  { k: "t", label: "Test drive" },
+  { k: "b", label: "Booking" },
+  { k: "r", label: "Retail" },
+] as const;
+
 function EtbrTable({ title, firstColumn, subColumn, rows, empty }: {
   title: string; firstColumn: string; subColumn?: string; rows: Row[]; empty: string;
 }) {
-  const total = rows.reduce((s, r) => ({ e: s.e + r.e, t: s.t + r.t, b: s.b + r.b, r: s.r + r.r }), zero());
+  const total = rows.reduce(merge, zero());
   const cols = subColumn ? 7 : 6;
   return (
     <div className="card mt-6 overflow-x-auto">
-      <Heading title={title} note="Enquiry · Test drive · Booking · Retail" />
+      <Heading title={title} note="Click a number to see those leads" />
       <table className="w-full whitespace-nowrap text-sm">
         <thead className={THEAD}>
           <tr>
             <th className="px-4 py-3">{firstColumn}</th>
             {subColumn && <th className="px-4 py-3">{subColumn}</th>}
-            <th className="px-4 py-3 text-right">Enquiry</th>
-            <th className="px-4 py-3 text-right">Test drive</th>
-            <th className="px-4 py-3 text-right">Booking</th>
-            <th className="px-4 py-3 text-right">Retail</th>
+            {COLUMNS.map((c) => <th key={c.k} className="px-4 py-3 text-right">{c.label}</th>)}
             <th className="px-4 py-3 text-right" title="Retail ÷ Enquiry">Conversion</th>
           </tr>
         </thead>
@@ -243,11 +262,12 @@ function EtbrTable({ title, firstColumn, subColumn, rows, empty }: {
             <tr key={r.key}>
               <td className="px-4 py-3 font-medium text-slate-900">{r.label}</td>
               {subColumn && <td className="px-4 py-3 text-slate-600">{r.sub}</td>}
-              <td className="px-4 py-3 text-right">{r.e}</td>
-              <td className="px-4 py-3 text-right">{r.t}</td>
-              <td className="px-4 py-3 text-right">{r.b}</td>
-              <td className="px-4 py-3 text-right">{r.r}</td>
-              <td className="px-4 py-3 text-right text-slate-600">{pct(r.r, r.e)}</td>
+              {COLUMNS.map((c) => (
+                <td key={c.k} className="px-4 py-2.5 text-right">
+                  <LeadCount ids={r[c.k]} title={`${r.label} · ${c.label}`} />
+                </td>
+              ))}
+              <td className="px-4 py-3 text-right text-slate-600">{pct(r.r.length, r.e.length)}</td>
             </tr>
           ))}
           {rows.length === 0 && <EmptyRow cols={cols} text={empty} />}
@@ -256,11 +276,12 @@ function EtbrTable({ title, firstColumn, subColumn, rows, empty }: {
           <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold">
             <tr>
               <td className="px-4 py-3" colSpan={subColumn ? 2 : 1}>Total</td>
-              <td className="px-4 py-3 text-right">{total.e}</td>
-              <td className="px-4 py-3 text-right">{total.t}</td>
-              <td className="px-4 py-3 text-right">{total.b}</td>
-              <td className="px-4 py-3 text-right">{total.r}</td>
-              <td className="px-4 py-3 text-right">{pct(total.r, total.e)}</td>
+              {COLUMNS.map((c) => (
+                <td key={c.k} className="px-4 py-2.5 text-right">
+                  <LeadCount ids={total[c.k]} title={`${title} · Total ${c.label}`} />
+                </td>
+              ))}
+              <td className="px-4 py-3 text-right">{pct(total.r.length, total.e.length)}</td>
             </tr>
           </tfoot>
         )}
