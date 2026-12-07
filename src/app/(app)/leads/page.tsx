@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, Upload } from "lucide-react";
+import { Download, Plus, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/page-header";
 import { LeadsView, type LeadsSearchParams } from "./leads-view";
@@ -30,7 +30,10 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
         actions={
           <>
             {user.role === "ADMIN" && (
-              <Link href="/leads/upload" className="btn-secondary"><Upload size={16} /> Upload Excel</Link>
+              <>
+                <a href="/api/leads/template" download className="btn-secondary"><Download size={16} /> Download sample Excel</a>
+                <Link href="/leads/upload" className="btn-secondary"><Upload size={16} /> Upload Excel</Link>
+              </>
             )}
             <Link href="/leads/new" className="btn-primary"><Plus size={16} /> Add lead</Link>
           </>

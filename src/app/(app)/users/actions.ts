@@ -18,6 +18,10 @@ const BaseSchema = z.object({
   branchId: optionalString(),
 });
 
+// The CAC team is not tied to a branch.
+const noBranchForCac = <T extends { role?: string; branchId?: string }>(d: T): T =>
+  d.role === "CAC" ? { ...d, branchId: undefined } : d;
+
 const requireBranchForSO = (d: { role?: string; branchId?: string }, ctx: z.RefinementCtx) => {
   if (d.role === "SALES_OFFICER" && !d.branchId) {
     ctx.addIssue({ code: "custom", path: ["branchId"], message: "Sales Officers must belong to a branch" });
@@ -49,7 +53,7 @@ export async function createUser(_: FormState, formData: FormData): Promise<Form
   const parsed = CreateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
 
-  const { password, ...data } = parsed.data;
+  const { password, ...data } = noBranchForCac(parsed.data);
   try {
     await prisma.user.create({
       data: { ...data, passwordHash: await bcrypt.hash(password, 10), createdById: admin.id },
@@ -74,7 +78,7 @@ export async function updateUser(_: FormState, formData: FormData): Promise<Form
   const parsed = UpdateSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
 
-  const { id, role, ...data } = parsed.data;
+  const { id, role, ...data } = noBranchForCac({ ...parsed.data, role: parsed.data.role ?? target.role });
   try {
     await prisma.user.update({
       where: { id },

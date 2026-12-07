@@ -93,15 +93,17 @@ function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => v
             <input id="employeeCode" name="employeeCode" defaultValue={user?.employeeCode} className="input" placeholder="SO-101" />
           </Field>
         </div>
-        <Field
-          label="Branch"
-          name="branchId"
-          error={fe.branchId}
-          required={role === "SALES_OFFICER"}
-          hint={branches.length === 0 ? "No branches yet. Add them under Settings → Branches." : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer." : "Optional for this role."}
-        >
-          <Select name="branchId" options={branches} defaultValue={user?.branchId} placeholder="No branch" />
-        </Field>
+        {role !== "CAC" && (
+          <Field
+            label="Branch"
+            name="branchId"
+            error={fe.branchId}
+            required={role === "SALES_OFFICER"}
+            hint={branches.length === 0 ? "No branches yet. Add them under Settings → Branches." : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer." : "Optional for this role."}
+          >
+            <Select name="branchId" options={branches} defaultValue={user?.branchId} placeholder="No branch" />
+          </Field>
+        )}
         {!user && <PasswordInput error={fe.password} />}
       </div>
       <DrawerFooter onCancel={onClose} pending={pending} submitLabel={user ? "Save changes" : "Create user"} />
