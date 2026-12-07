@@ -16,12 +16,19 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true, branch: { select: { name: true } } } });
 
   // Team Leader: their Sales Officers. Sales Manager: every Sales Officer of the branch.
-  const [officers, leads] = await Promise.all([
+  const [officers, teamLeaders, leads] = await Promise.all([
     prisma.user.findMany({
       where: isManager ? { role: "SALES_OFFICER", branchId: me?.branchId ?? "-" } : { role: "SALES_OFFICER", teamLeaderId: user.id },
       orderBy: [{ teamLeader: { name: "asc" } }, { name: "asc" }],
-      select: { id: true, name: true, isActive: true, teamLeader: { select: { name: true } } },
+      select: { id: true, name: true, isActive: true, teamLeaderId: true, teamLeader: { select: { name: true } } },
     }),
+    isManager
+      ? prisma.user.findMany({
+          where: { role: "TEAM_LEADER", branchId: me?.branchId ?? "-" },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, isActive: true },
+        })
+      : Promise.resolve([]),
     prisma.lead.findMany({
       where: { AND: [leadScope(user), { salesOfficerId: { not: null } }] },
       select: {
@@ -73,6 +80,26 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     sub: isManager ? o.teamLeader?.name ?? "No Team Leader" : undefined,
     ...(bySo.get(o.id) ?? zero()),
   }));
+  // Sales Manager: the same counts added up per Team Leader (via each Sales Officer's Team Leader).
+  const byTl = new Map<string, Etbr>();
+  const teamSize = new Map<string, number>();
+  for (const o of officers) {
+    const key = o.teamLeaderId ?? "none";
+    teamSize.set(key, (teamSize.get(key) ?? 0) + 1);
+    const c = bySo.get(o.id);
+    if (!c) continue;
+    const t = byTl.get(key) ?? zero();
+    byTl.set(key, { e: t.e + c.e, t: t.t + c.t, b: t.b + c.b, r: t.r + c.r });
+  }
+  const tlRows: Row[] = teamLeaders.map((t) => ({
+    key: t.id,
+    label: t.name + (t.isActive ? "" : " (disabled)"),
+    sub: String(teamSize.get(t.id) ?? 0),
+    ...(byTl.get(t.id) ?? zero()),
+  }));
+  if (teamSize.has("none"))
+    tlRows.push({ key: "none", label: "No Team Leader", sub: String(teamSize.get("none")), ...(byTl.get("none") ?? zero()) });
+
   const sorted = (m: Map<string, Etbr>): Row[] =>
     [...m].map(([k, v]) => ({ key: k, label: k, ...v })).sort((a, b) => b.e - a.e || a.label.localeCompare(b.label));
 
@@ -111,6 +138,9 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
         })}
       </div>
 
+      {isManager && (
+        <EtbrTable title="Team Leader wise ETBR" firstColumn="Team Leader" subColumn="Sales Officers" rows={tlRows} empty="No Team Leaders in this branch yet." />
+      )}
       <EtbrTable
         title="Sales Officer wise ETBR"
         firstColumn="Sales Officer"
