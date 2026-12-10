@@ -75,7 +75,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   const today = startOfTodayIST().getTime();
   const tomorrow = startOfTomorrowIST().getTime();
   const rows: LeadRowData[] = leads.map((l) => {
-    const followUpAt = isSo ? l.soNextFollowUpAt : l.nextFollowUpAt;
+    const followUpAt = isSo ? (l.soStatus === "LOST" ? null : l.soNextFollowUpAt) : l.nextFollowUpAt;
     const due = followUpAt?.getTime();
     const soStatus = l.soStatus ?? "FRESH";
     return {

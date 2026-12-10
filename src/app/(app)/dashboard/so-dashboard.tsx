@@ -13,8 +13,8 @@ import { AddLeadForm } from "../leads/new/add-lead-form";
 type View = "fresh" | "followups" | "all" | "booked" | "retailed" | "lost" | "add";
 const VIEWS: View[] = ["fresh", "followups", "all", "booked", "retailed", "lost", "add"];
 
-/** Leads with an SO follow-up date (Follow-up, and Lost which also asks for a follow-up date). */
-const SO_OPEN: Prisma.LeadWhereInput = { soStatus: { in: ["FOLLOW_UP", "LOST"] } };
+/** Leads the Sales Officer still has to follow up. Lost leads have no next follow-up. */
+const SO_OPEN: Prisma.LeadWhereInput = { soStatus: "FOLLOW_UP" };
 
 /**
  * Sales Officer home: KPI cards, a section bar that switches the list below on the same page,
@@ -155,7 +155,7 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
         {view === "all" && list({}, [{ id: "desc" }], "No leads found", params.q || params.status ? "Try changing the filters." : undefined)}
         {view === "booked" && list({ soStatus: "BOOKED" }, [{ bookedAt: "desc" }], "No bookings yet")}
         {view === "retailed" && list({ soStatus: "RETAILED" }, [{ retailedAt: "desc" }], "No retails yet")}
-        {view === "lost" && list({ soStatus: "LOST" }, [{ soNextFollowUpAt: "asc" }], "No lost leads")}
+        {view === "lost" && list({ soStatus: "LOST" }, [{ soLastActionAt: "desc" }, { id: "desc" }], "No lost leads")}
       </div>
     </div>
   );

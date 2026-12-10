@@ -61,9 +61,6 @@ export function QualifiedFields({
         <Field label="Customer profile" name="customerProfile" error={errors.customerProfile} required>
           <ChoiceGroup name="customerProfile" options={CUSTOMER_PROFILES} defaultValue={defaults.customerProfile} columns={3} />
         </Field>
-        <Field label="Lead category" name="leadCategory" error={errors.leadCategory} required>
-          <ChoiceGroup name="leadCategory" options={LEAD_CATEGORIES} defaultValue={defaults.leadCategory} />
-        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Customer location" name="customerLocation" error={errors.customerLocation} required>
             <input id="customerLocation" name="customerLocation" defaultValue={defaults.customerLocation} className="input" placeholder="Area / town" />
@@ -125,6 +122,9 @@ export function QualifiedFields({
       </Section>}
 
       <Section title="Follow-up">
+        <Field label="Lead category" name="leadCategory" error={errors.leadCategory} required>
+          <ChoiceGroup name="leadCategory" options={LEAD_CATEGORIES} defaultValue={defaults.leadCategory} />
+        </Field>
         <Field label="Next follow-up date" name="nextFollowUp" error={errors.nextFollowUp} required>
           <input id="nextFollowUp" name="nextFollowUp" type="date" min={today} className="input sm:w-1/2" />
         </Field>

@@ -39,7 +39,7 @@ function FollowUpForm({ leadId, today, onDone }: { leadId: number; today: string
   );
 }
 
-function LostForm({ leadId, today, onDone }: { leadId: number; today: string; onDone: (m?: string) => void }) {
+function LostForm({ leadId, onDone }: { leadId: number; onDone: (m?: string) => void }) {
   const [state, action, pending] = useActionState<FormState, FormData>(soLost, undefined);
   const [reason, setReason] = useState("");
   useDone(state, onDone);
@@ -60,9 +60,6 @@ function LostForm({ leadId, today, onDone }: { leadId: number; today: string; on
         )}
         <Field label="Remarks" name="remarks" error={fe.remarks} required>
           <textarea id="remarks" name="remarks" rows={3} className="input" />
-        </Field>
-        <Field label="Next follow-up date" name="nextFollowUp" error={fe.nextFollowUp} required>
-          <input id="nextFollowUp" name="nextFollowUp" type="date" min={today} className="input" />
         </Field>
       </div>
       <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Lost" />
@@ -158,7 +155,7 @@ export function SoLeadActions({
       )}
       {open === "lost" && (
         <Drawer title="Mark as Lost" subtitle={leadName} onClose={() => setOpen(null)}>
-          <LostForm leadId={leadId} today={today} onDone={done} />
+          <LostForm leadId={leadId} onDone={done} />
         </Drawer>
       )}
       {open === "booked" && (

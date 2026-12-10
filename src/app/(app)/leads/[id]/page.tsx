@@ -78,7 +78,9 @@ export default async function LeadDetailPage({
   const canActSo = !!lead.salesOfficerId && (user.role === "ADMIN" || (isSo && lead.salesOfficerId === user.id));
   const soStatus = lead.soStatus ?? (lead.salesOfficerId ? "FRESH" : null);
   // Sales Officers work with their own follow-up dates and remarks.
-  const followUpAt = salesView ? lead.soNextFollowUpAt : lead.nextFollowUpAt;
+  // Lost leads have no next follow-up; ones lost earlier may still hold a date.
+  const soFollowUpAt = soStatus === "LOST" ? null : lead.soNextFollowUpAt;
+  const followUpAt = salesView ? soFollowUpAt : lead.nextFollowUpAt;
   const remarks = salesView ? lead.soRemarks : lead.lastRemarks;
   const soOutcome =
     soStatus === "BOOKED" ? `Booked · Order ID ${lead.orderId}`
@@ -227,7 +229,7 @@ export default async function LeadDetailPage({
                   <Cell label="Test drive done" value={lead.testDriveDoneAt ? formatDateTime(lead.testDriveDoneAt) : "No"} />
                   <Cell label="Order ID" value={lead.orderId && `${lead.orderId} · ${lead.bookedAt ? formatDate(lead.bookedAt) : ""}`} />
                   <Cell label="DN Number" value={lead.dnNumber && `${lead.dnNumber} · ${lead.retailedAt ? formatDate(lead.retailedAt) : ""}`} />
-                  {!salesView && <Cell label="SO follow-up" value={lead.soNextFollowUpAt && formatDate(lead.soNextFollowUpAt)} />}
+                  {!salesView && <Cell label="SO follow-up" value={soFollowUpAt && formatDate(soFollowUpAt)} />}
                 </>
               )}
             </dl>

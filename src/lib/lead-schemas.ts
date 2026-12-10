@@ -84,7 +84,6 @@ export const SoLostSchema = z
     reason: z.enum(SO_LOST_REASONS, { message: "Select a reason" }),
     detail: optionalString(z.string().max(100)),
     remarks: requiredRemarks,
-    nextFollowUp: followUpDate,
   })
   .superRefine((d, ctx) => {
     const prompt = SO_LOST_DETAIL_PROMPT[d.reason];

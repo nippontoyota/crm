@@ -253,8 +253,8 @@ async function main() {
           const reason = pick(SO_LOST);
           const detail = reason === "Lost to Competition" ? pick(["Hyundai Creta", "Kia Seltos", "MG Hector"])
             : reason === "Lost to Co-dealer" ? pick(["Other Toyota dealer, Kochi", "Other Toyota dealer, Thrissur"]) : null;
-          Object.assign(data, { soStatus: "LOST", soReason: reason, soDetail: detail, soRemarks: "Customer decided", soNextFollowUpAt: followUpDate(), soLastActionAt: soAt });
-          acts.push({ type: "SO_LOST", reason, detail, remarks: "Customer decided", nextFollowUpAt: data.soNextFollowUpAt as Date, createdAt: soAt, user: byso });
+          Object.assign(data, { soStatus: "LOST", soReason: reason, soDetail: detail, soRemarks: "Customer decided", soLastActionAt: soAt });
+          acts.push({ type: "SO_LOST", reason, detail, remarks: "Customer decided", createdAt: soAt, user: byso });
         }
         if (stage === "BOOKED" || stage === "RETAILED") {
           const orderId = `ORD-${int(100000, 999999)}`;

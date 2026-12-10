@@ -50,16 +50,15 @@ export async function soLost(_: FormState, fd: FormData): Promise<FormState> {
   const { user } = await assertSoCanAct(leadId);
   const parsed = SoLostSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { reason, detail, remarks, nextFollowUp } = parsed.data;
-  const nextFollowUpAt = fromDateInput(nextFollowUp);
+  const { reason, detail, remarks } = parsed.data;
   const now = new Date();
 
   await prisma.$transaction([
     prisma.lead.update({
       where: { id: leadId },
-      data: { soStatus: "LOST", soReason: reason, soDetail: detail ?? null, soRemarks: remarks, soNextFollowUpAt: nextFollowUpAt, soLastActionAt: now },
+      data: { soStatus: "LOST", soReason: reason, soDetail: detail ?? null, soRemarks: remarks, soNextFollowUpAt: null, soLastActionAt: now },
     }),
-    prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "SO_LOST", reason, detail, remarks, nextFollowUpAt } }),
+    prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "SO_LOST", reason, detail, remarks } }),
   ]);
   revalidateLeads(leadId);
   return { ok: true, message: `${leadNo(leadId)} marked Lost` };
