@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { LeadStatus, Prisma, SoStatus } from "@prisma/client";
 import { Search } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { formatDate, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
+import { dateRangeFrom, dateRangeWhere, formatDate, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import {
   LEAD_CATEGORIES, LEAD_SOURCES, SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo,
 } from "@/lib/lead-options";
@@ -16,7 +16,12 @@ export type LeadsSearchParams = {
   q?: string; status?: string; source?: string; cac?: string; category?: string; page?: string; due?: string;
   /** Which list the CAC dashboard is showing. */
   view?: string;
+  /** From/To days, for lists with a date filter (see dateRangeFrom). */
+  from?: string; to?: string;
 };
+
+/** The lead date a list is filtered on, and what to call it. */
+export type DateFilter = { field: "soAssignedAt" | "bookedAt" | "retailedAt"; label: string };
 
 type Props = {
   user: { id: string; role: string };
@@ -26,6 +31,8 @@ type Props = {
   orderBy: Prisma.LeadOrderByWithRelationInput[];
   showStatusFilter?: boolean;
   tabs?: { label: string; value: string; count: number }[];
+  /** Adds a From/To filter on this date, month to date by default. */
+  dateFilter?: DateFilter;
   emptyTitle: string;
   emptyDescription?: string;
   /** Render without the outer card margin (when embedded under other content). */
@@ -33,7 +40,7 @@ type Props = {
 };
 
 /** Filterable, paginated list of leads, limited to what the user may see. */
-export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
+export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, dateFilter, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
   const isAdmin = user.role === "ADMIN";
   // Sales Officers (and their Team Leaders / Sales Managers) see the sales stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
   const isSo = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"].includes(user.role);
@@ -56,6 +63,8 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   }
   if (params.status && params.status in statusLabels)
     and.push(isSo ? { soStatus: params.status as SoStatus } : { status: params.status as LeadStatus });
+  const range = dateFilter && dateRangeFrom(params);
+  if (dateFilter && range) and.push({ [dateFilter.field]: dateRangeWhere(range) });
   if (params.source) and.push({ source: params.source });
   if (params.category) and.push({ leadCategory: params.category });
   if (isAdmin && params.cac) and.push(params.cac === "none" ? { cacId: null } : { cacId: params.cac });
@@ -78,6 +87,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
     const followUpAt = isSo ? (l.soStatus === "LOST" ? null : l.soNextFollowUpAt) : l.nextFollowUpAt;
     const due = followUpAt?.getTime();
     const soStatus = l.soStatus ?? "FRESH";
+    const date = dateFilter ? l[dateFilter.field] : l.createdAt;
     return {
       id: l.id,
       no: leadNo(l.id),
@@ -97,14 +107,17 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       nextFollowUp: followUpAt ? formatDate(followUpAt) : null,
       overdue: due !== undefined && due < today,
       dueToday: due !== undefined && due >= today && due < tomorrow,
-      received: formatDate(l.createdAt),
+      date: date ? formatDate(date) : "—",
       duplicate: l.duplicateOfId !== null,
     };
   });
 
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    Object.entries({ ...params, ...patch }).forEach(([k, v]) => v && p.set(k, v));
+    Object.entries({ ...params, ...patch }).forEach(([k, v]) => {
+      // Empty from/to means "all time", so it has to stay in the URL.
+      if (v || (v === "" && (k === "from" || k === "to"))) p.set(k, v);
+    });
     const s = p.toString();
     return s ? `${path}?${s}` : path;
   };
@@ -161,6 +174,17 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
             </select>
           </>
         )}
+        {range && (
+          // Keyed so the inputs follow the URL when a quick link changes the dates.
+          <div key={`${range.from}_${range.to}`} className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <label className="flex items-center gap-2">
+              From <input type="date" name="from" defaultValue={range.from} className="input w-auto" />
+            </label>
+            <label className="flex items-center gap-2">
+              To <input type="date" name="to" defaultValue={range.to} className="input w-auto" />
+            </label>
+          </div>
+        )}
         {isAdmin && (
           <select name="cac" defaultValue={params.cac ?? ""} className="input w-auto">
             <option value="">All CAC</option>
@@ -171,6 +195,12 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
           </select>
         )}
         <button className="btn-secondary">Apply</button>
+        {range && (
+          <>
+            <Link href={qs({ from: undefined, to: undefined, page: undefined })} scroll={false} className="text-sm text-slate-500 hover:text-slate-800">MTD</Link>
+            <Link href={qs({ from: "", to: "", page: undefined })} scroll={false} className="text-sm text-slate-500 hover:text-slate-800">All time</Link>
+          </>
+        )}
         {(params.q || params.status || params.source || params.category || params.cac) && (
           <Link href={qs({ q: undefined, status: undefined, source: undefined, category: undefined, cac: undefined, page: undefined })} className="text-sm text-slate-500 hover:text-slate-800">
             Clear
@@ -178,7 +208,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
         )}
       </form>
 
-      <LeadsTable rows={rows} showCac={isAdmin} selectable={isAdmin} cacs={cacs} emptyTitle={emptyTitle} emptyDescription={emptyDescription} />
+      <LeadsTable rows={rows} showCac={isAdmin} selectable={isAdmin} cacs={cacs} emptyTitle={emptyTitle} emptyDescription={emptyDescription} dateLabel={dateFilter?.label} />
 
       <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
         <span>

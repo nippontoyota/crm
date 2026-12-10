@@ -25,12 +25,13 @@ export type LeadRowData = {
   nextFollowUp: string | null;
   overdue: boolean;
   dueToday: boolean;
-  received: string;
+  /** Received date, or the date the list is filtered on. */
+  date: string;
   duplicate: boolean;
 };
 
 export function LeadsTable({
-  rows, showCac, selectable, cacs, emptyTitle, emptyDescription,
+  rows, showCac, selectable, cacs, emptyTitle, emptyDescription, dateLabel = "Received",
 }: {
   rows: LeadRowData[];
   showCac: boolean;
@@ -38,6 +39,7 @@ export function LeadsTable({
   cacs: { id: string; name: string }[];
   emptyTitle: string;
   emptyDescription?: string;
+  dateLabel?: string;
 }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const router = useRouter();
@@ -81,7 +83,7 @@ export function LeadsTable({
               {showCac && <th className="px-4 py-3">CAC</th>}
               <th className="px-4 py-3">Sales Officer</th>
               <th className="px-4 py-3">Next follow-up</th>
-              <th className="px-4 py-3">Received</th>
+              <th className="px-4 py-3">{dateLabel}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -131,7 +133,7 @@ export function LeadsTable({
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-slate-600">{r.received}</td>
+                <td className="px-4 py-3 text-slate-600">{r.date}</td>
               </tr>
             ))}
           </tbody>

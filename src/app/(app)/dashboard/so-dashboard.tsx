@@ -4,14 +4,21 @@ import {
   AlertCircle, ArrowLeft, CalendarClock, CircleCheckBig, Clock, List, Plus, ShoppingBag, Star, Truck, User, XCircle, type LucideIcon,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST, todayIST } from "@/lib/dates";
+import { dateRangeFrom, dateRangeWhere, startOfMonthIST, startOfTodayIST, startOfTomorrowIST, todayIST } from "@/lib/dates";
 import { getQualifiedOptions } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
-import { LeadsView, type LeadsSearchParams } from "../leads/leads-view";
+import { LeadsView, type DateFilter, type LeadsSearchParams } from "../leads/leads-view";
 import { AddLeadForm } from "../leads/new/add-lead-form";
 
 type View = "fresh" | "followups" | "all" | "booked" | "retailed" | "lost" | "add";
 const VIEWS: View[] = ["fresh", "followups", "all", "booked", "retailed", "lost", "add"];
+
+/** Lists with a From/To filter, and the date each one goes by. */
+const DATE_FILTERS = {
+  all: { field: "soAssignedAt", label: "Assigned on" },
+  booked: { field: "bookedAt", label: "Booked on" },
+  retailed: { field: "retailedAt", label: "Retailed on" },
+} satisfies Partial<Record<View, DateFilter>>;
 
 /** Leads the Sales Officer still has to follow up. Lost leads have no next follow-up. */
 const SO_OPEN: Prisma.LeadWhereInput = { soStatus: "FOLLOW_UP" };
@@ -28,7 +35,12 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
   const tomorrow = startOfTomorrowIST();
   const month = startOfMonthIST();
 
-  const [total, fresh, followUp, dueToday, overdue, booked, bookedMonth, retailed, retailedMonth, lost] = await Promise.all([
+  // The section bar counts what its list shows: the picked dates for the open list, month to date for the others.
+  const inRange = (v: keyof typeof DATE_FILTERS): Prisma.LeadWhereInput => ({
+    [DATE_FILTERS[v].field]: dateRangeWhere(dateRangeFrom(view === v ? params : {})),
+  });
+
+  const [total, fresh, followUp, dueToday, overdue, booked, bookedMonth, retailed, retailedMonth, lost, allInRange, bookedInRange, retailedInRange] = await Promise.all([
     count({}),
     count({ soStatus: "FRESH" }),
     count({ soStatus: "FOLLOW_UP" }),
@@ -39,22 +51,25 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
     count({ soStatus: "RETAILED" }),
     count({ retailedAt: { gte: month } }),
     count({ soStatus: "LOST" }),
+    count(inRange("all")),
+    count({ soStatus: "BOOKED", ...inRange("booked") }),
+    count({ soStatus: "RETAILED", ...inRange("retailed") }),
   ]);
 
-  const kpis: { label: string; value: number; hint: string; icon: LucideIcon; view: View }[] = [
-    { label: "Total Assigned", value: total, hint: "All leads assigned to you", icon: User, view: "all" },
+  const kpis: { label: string; value: number; hint: string; icon: LucideIcon; view: View; allTime?: boolean }[] = [
+    { label: "Total Assigned", value: total, hint: "All leads assigned to you", icon: User, view: "all", allTime: true },
     { label: "Follow-up", value: followUp, hint: "Awaiting follow-up", icon: Clock, view: "followups" },
     { label: "MTD Booked", value: bookedMonth, hint: `Open bookings: ${booked}`, icon: ShoppingBag, view: "booked" },
-    { label: "Retailed", value: retailed, hint: `${retailedMonth} retailed this month`, icon: Truck, view: "retailed" },
+    { label: "Retailed", value: retailed, hint: `${retailedMonth} retailed this month`, icon: Truck, view: "retailed", allTime: true },
     { label: "Lost", value: lost, hint: "Unsuccessful leads", icon: AlertCircle, view: "lost" },
   ];
 
   const sections: { view: View; label: string; icon: LucideIcon; count: number; alert?: boolean }[] = [
     { view: "fresh", label: "Fresh Leads", icon: Star, count: fresh },
     { view: "followups", label: "Today's Follow-ups", icon: CalendarClock, count: dueToday + overdue, alert: overdue > 0 },
-    { view: "all", label: "All Leads", icon: List, count: total },
-    { view: "booked", label: "Booked", icon: CircleCheckBig, count: booked },
-    { view: "retailed", label: "Retailed", icon: Truck, count: retailed },
+    { view: "all", label: "All Leads", icon: List, count: allInRange },
+    { view: "booked", label: "Booked", icon: CircleCheckBig, count: bookedInRange },
+    { view: "retailed", label: "Retailed", icon: Truck, count: retailedInRange },
     { view: "lost", label: "Lost", icon: XCircle, count: lost },
   ];
 
@@ -66,6 +81,7 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
       params={{ ...params, view }}
       orderBy={orderBy}
       showStatusFilter={view === "all"}
+      dateFilter={view in DATE_FILTERS ? DATE_FILTERS[view as keyof typeof DATE_FILTERS] : undefined}
       className=""
       emptyTitle={emptyTitle}
       emptyDescription={emptyDescription}
@@ -103,7 +119,7 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
           return (
             <Link
               key={k.label}
-              href={`/dashboard?view=${k.view}`}
+              href={`/dashboard?view=${k.view}${k.allTime ? "&from=&to=" : ""}`}
               scroll={false}
               className="card flex items-start justify-between gap-3 p-4 transition-shadow hover:shadow-md"
             >
@@ -152,9 +168,9 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
         {view === "fresh" &&
           list({ soStatus: "FRESH" }, [{ soAssignedAt: "asc" }, { id: "asc" }], "No fresh leads", "Leads qualified by the call centre team for you will appear here.")}
         {view === "followups" && <FollowUps user={user} params={{ ...params, view }} counts={{ all: dueToday + overdue, today: dueToday, overdue }} />}
-        {view === "all" && list({}, [{ id: "desc" }], "No leads found", params.q || params.status ? "Try changing the filters." : undefined)}
-        {view === "booked" && list({ soStatus: "BOOKED" }, [{ bookedAt: "desc" }], "No bookings yet")}
-        {view === "retailed" && list({ soStatus: "RETAILED" }, [{ retailedAt: "desc" }], "No retails yet")}
+        {view === "all" && list({}, [{ id: "desc" }], "No leads found", "Try changing the dates or filters.")}
+        {view === "booked" && list({ soStatus: "BOOKED" }, [{ bookedAt: "desc" }], "No bookings found", "Try changing the dates.")}
+        {view === "retailed" && list({ soStatus: "RETAILED" }, [{ retailedAt: "desc" }], "No retails found", "Try changing the dates.")}
         {view === "lost" && list({ soStatus: "LOST" }, [{ soLastActionAt: "desc" }, { id: "desc" }], "No lost leads")}
       </div>
     </div>

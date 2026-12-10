@@ -29,6 +29,27 @@ export function startOfMonthIST(): Date {
   return fromDateInput(todayIST().slice(0, 8) + "01");
 }
 
+export type DateRange = { from: string; to: string };
+
+/**
+ * From/To days picked in a list filter. Not in the URL at all = month to date (the default);
+ * both present but empty = all time; one empty = open-ended on that side.
+ */
+export function dateRangeFrom(params: { from?: string; to?: string }): DateRange {
+  if (params.from === undefined && params.to === undefined) return { from: todayIST().slice(0, 8) + "01", to: todayIST() };
+  const valid = (v?: string) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(fromDateInput(v).getTime()) ? v : "");
+  return { from: valid(params.from), to: valid(params.to) };
+}
+
+/** Database filter for a range, including the whole "to" day. Undefined when the range is all time. */
+export function dateRangeWhere({ from, to }: DateRange): { gte?: Date; lt?: Date } | undefined {
+  if (!from && !to) return undefined;
+  return {
+    ...(from && { gte: fromDateInput(from) }),
+    ...(to && { lt: new Date(fromDateInput(to).getTime() + 24 * 60 * 60 * 1000) }),
+  };
+}
+
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 const dateTimeFmt = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata",
