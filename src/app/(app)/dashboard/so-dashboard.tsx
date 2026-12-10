@@ -44,7 +44,7 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
   const kpis: { label: string; value: number; hint: string; icon: LucideIcon; view: View }[] = [
     { label: "Total Assigned", value: total, hint: "All leads assigned to you", icon: User, view: "all" },
     { label: "Follow-up", value: followUp, hint: "Awaiting follow-up", icon: Clock, view: "followups" },
-    { label: "Booked", value: booked, hint: `${bookedMonth} booked this month`, icon: ShoppingBag, view: "booked" },
+    { label: "MTD Booked", value: bookedMonth, hint: `Open bookings: ${booked}`, icon: ShoppingBag, view: "booked" },
     { label: "Retailed", value: retailed, hint: `${retailedMonth} retailed this month`, icon: Truck, view: "retailed" },
     { label: "Lost", value: lost, hint: "Unsuccessful leads", icon: AlertCircle, view: "lost" },
   ];
