@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
+import { Logo } from "@/components/logo";
 import { MobileNav, Sidebar } from "@/components/sidebar";
 import { UserMenu } from "@/components/user-menu";
 
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className={showNav ? "pb-16 md:pb-0 md:pl-60" : ""}>
         <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
           <Link href="/dashboard" className={`flex items-center gap-2 ${showNav ? "md:hidden" : ""}`}>
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold text-white">N</div>
+            <Logo />
             <span className="font-semibold">Nippon CRM</span>
           </Link>
           {showNav && <div className="hidden md:block" />}

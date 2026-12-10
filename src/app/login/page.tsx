@@ -1,3 +1,4 @@
+import { Logo } from "@/components/logo";
 import { LoginForm } from "./login-form";
 
 export default function LoginPage() {
@@ -7,7 +8,7 @@ export default function LoginPage() {
         <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-white/10" />
         <div className="absolute -bottom-40 -left-20 h-[28rem] w-[28rem] rounded-full bg-brand-800/60" />
         <div className="relative flex items-center gap-3">
-          <div className="grid h-10 w-10 place-items-center rounded-lg bg-white font-bold text-brand-600">N</div>
+          <div className="rounded-lg bg-white px-2.5 py-2"><Logo className="h-10" /></div>
           <span className="text-xl font-semibold">Nippon CRM</span>
         </div>
         <div className="relative max-w-md">
@@ -22,7 +23,7 @@ export default function LoginPage() {
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="grid h-10 w-10 place-items-center rounded-lg bg-brand-600 font-bold text-white">N</div>
+            <Logo className="h-12" />
             <span className="text-xl font-semibold">Nippon CRM</span>
           </div>
           <h2 className="text-2xl font-semibold">Sign in</h2>

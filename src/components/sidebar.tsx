@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, type LucideIcon,
 } from "lucide-react";
+import { Logo } from "@/components/logo";
 import type { Role } from "@prisma/client";
 
 type Item = { href: string; label: string; icon: LucideIcon; badge?: number; badgeTone?: "red" | "brand"; exact?: boolean };
@@ -67,7 +68,7 @@ export function Sidebar({ role, counts }: { role: Role; counts: { fresh: number;
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white md:flex">
       <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-        <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold text-white">N</div>
+        <Logo />
         <span className="font-semibold">Nippon CRM</span>
       </div>
       <div className="flex-1 overflow-y-auto">
