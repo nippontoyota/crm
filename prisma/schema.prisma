@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  // No separate query-engine program: the app connects through @prisma/adapter-pg (src/lib/prisma-client.ts).
+  engineType = "client"
 }
 
 datasource db {

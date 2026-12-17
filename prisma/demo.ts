@@ -9,10 +9,11 @@
  * Demo users have "@demo.local" emails and share DEMO_PASSWORD from .env.
  * Demo leads have source ref "DEMO-DATA". Re-running replaces the demo leads, never real ones.
  */
-import { PrismaClient, type Prisma, type SoStatus } from "@prisma/client";
+import type { Prisma, SoStatus } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/prisma-client";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const DEMO_REF = "DEMO-DATA";
 const DEMO_EMAIL = "@demo.local";
 const LEADS_PER_BRANCH = 25;
