@@ -66,6 +66,7 @@ model User {
 
   cacLeads       Lead[]         @relation("CacLeads")
   soLeads        Lead[]         @relation("SoLeads")
+  tlLeads        Lead[]         @relation("TlLeads")
   createdLeads   Lead[]         @relation("CreatedLeads")
   leadActivities LeadActivity[]
   uploads        LeadUpload[]
@@ -158,6 +159,9 @@ model Lead {
   assignedAt     DateTime?
   salesOfficerId String?
   salesOfficer   User?     @relation("SoLeads", fields: [salesOfficerId], references: [id], onDelete: SetNull)
+  /// CAC picks the Team Leader when qualifying; the Team Leader then picks one of their Sales Officers.
+  teamLeaderId   String?
+  teamLeader     User?     @relation("TlLeads", fields: [teamLeaderId], references: [id], onDelete: SetNull)
   branchId       String?
   branch         Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   createdById    String?
@@ -207,12 +211,19 @@ model Lead {
   testDriveDone    Boolean   @default(false)
   testDriveDoneAt  DateTime?
 
+  /// Location fields owned by another project that shares this database; kept here so prisma does not drop them.
+  geoStateId    String?
+  geoDistrictId String?
+  geoCityId     String?
+  geoLocationId String?
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   activities LeadActivity[]
 
   @@index([cacId, status])
   @@index([salesOfficerId, soStatus])
+  @@index([teamLeaderId])
   @@index([soNextFollowUpAt])
   @@index([phone])
   @@index([nextFollowUpAt])
@@ -233,4 +244,32 @@ model LeadActivity {
   createdAt      DateTime  @default(now())
 
   @@index([leadId, createdAt])
+}
+
+/// Geography lookups owned by another project that shares this database. Declared so prisma schema does not drop them.
+model GeoState {
+  id          String @id
+  icropValue  String
+  name        String
+}
+
+model GeoDistrict {
+  id          String @id
+  icropValue  String
+  name        String
+  stateId     String
+}
+
+model GeoCity {
+  id          String @id
+  icropValue  String
+  name        String
+  districtId  String
+}
+
+model GeoLocation {
+  id          String @id
+  icropValue  String
+  name        String
+  cityId      String
 }
