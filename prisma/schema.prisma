@@ -190,6 +190,30 @@ model Lead {
   tradeInOwnership String?
   qualifiedAt      DateTime?
 
+  // Customer detail (collected to match i-CROP's Customer Detail form)
+  firstName             String?
+  lastName              String?
+  title                 String?
+  customerCategory      String?
+  customerSubCategory1  String?
+  organizationName      String?
+  address1              String?
+  address2              String?
+  address3              String?
+  geoStateId            String?
+  geoState              GeoState?    @relation(fields: [geoStateId], references: [id], onDelete: SetNull)
+  geoDistrictId         String?
+  geoDistrict           GeoDistrict? @relation(fields: [geoDistrictId], references: [id], onDelete: SetNull)
+  geoCityId             String?
+  geoCity               GeoCity?     @relation(fields: [geoCityId], references: [id], onDelete: SetNull)
+  geoLocationId         String?
+  geoLocation           GeoLocation? @relation(fields: [geoLocationId], references: [id], onDelete: SetNull)
+
+  // i-CROP push: set when a Sales Officer asks the local automation script to fill this
+  // lead into i-CROP's New Customer form. Cleared/reset whenever pushed again.
+  icropPushRequestedAt DateTime?
+  icropFilledAt        DateTime?
+
   // Sales Officer stage (set once the CAC qualifies the lead and picks a Sales Officer)
   soStatus         SoStatus?
   soAssignedAt     DateTime?
@@ -214,6 +238,52 @@ model Lead {
   @@index([soNextFollowUpAt])
   @@index([phone])
   @@index([nextFollowUpAt])
+}
+
+/// Address hierarchy mirrored from i-CROP's State/District/City/Location dropdowns,
+/// so a lead's address can later be matched to the exact option i-CROP expects.
+model GeoState {
+  id          String         @id @default(cuid())
+  /// i-CROP's own dropdown value for this state.
+  icropValue  String         @unique
+  name        String
+  districts   GeoDistrict[]
+  leads       Lead[]
+}
+
+model GeoDistrict {
+  id          String      @id @default(cuid())
+  icropValue  String
+  name        String
+  stateId     String
+  state       GeoState    @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  cities      GeoCity[]
+  leads       Lead[]
+
+  @@unique([stateId, icropValue])
+}
+
+model GeoCity {
+  id          String        @id @default(cuid())
+  icropValue  String
+  name        String
+  districtId  String
+  district    GeoDistrict   @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  locations   GeoLocation[]
+  leads       Lead[]
+
+  @@unique([districtId, icropValue])
+}
+
+model GeoLocation {
+  id          String   @id @default(cuid())
+  icropValue  String
+  name        String
+  cityId      String
+  city        GeoCity  @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  leads       Lead[]
+
+  @@unique([cityId, icropValue])
 }
 
 model LeadActivity {

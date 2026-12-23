@@ -103,6 +103,11 @@ export default async function LeadDetailPage({
       finance: lead.finance, testDriveType: lead.testDriveType, tradeIn: lead.tradeIn, tradeInMake: lead.tradeInMake,
       tradeInModel: lead.tradeInModel, tradeInYear: lead.tradeInYear?.toString(), tradeInKm: lead.tradeInKm?.toString(),
       tradeInOwnership: lead.tradeInOwnership, branchId: lead.branchId, salesOfficerId: lead.salesOfficerId,
+      title: lead.title, firstName: lead.firstName ?? lead.name.split(" ")[0],
+      lastName: lead.lastName ?? (lead.name.split(" ").slice(1).join(" ") || undefined),
+      customerCategory: lead.customerCategory, customerSubCategory1: lead.customerSubCategory1,
+      organizationName: lead.organizationName, address1: lead.address1, address2: lead.address2, address3: lead.address3,
+      geoStateId: lead.geoStateId, geoDistrictId: lead.geoDistrictId, geoCityId: lead.geoCityId, geoLocationId: lead.geoLocationId,
     }).filter(([, v]) => v != null),
   ) as Record<string, string>;
 
@@ -164,6 +169,7 @@ export default async function LeadDetailPage({
                 leadName={`${leadNo(lead.id)} · ${lead.name}`}
                 today={todayIST()}
                 testDriveDone={lead.testDriveDone}
+                icropStatus={lead.icropFilledAt ? "filled" : lead.icropPushRequestedAt ? "queued" : "none"}
               />
             )}
           </div>

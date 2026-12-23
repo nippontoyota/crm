@@ -68,6 +68,21 @@ export const TEST_DRIVE_TYPES = ["Home Test Drive", "Showroom Visit", "Not Requi
 export const TRADE_IN_OPTIONS = ["Yes", "Additional", "First Time"] as const;
 export const OWNERSHIP_TYPES = ["1st Owner", "2nd Owner", "3rd Owner", "4th Owner or more"] as const;
 
+/// Mirrors i-CROP's Title dropdown (Customer Detail form).
+export const TITLES = [
+  "Mr.", "Mrs.", "Ms.", "Miss.", "Dr.", "M/S", "General", "CAPTAIN", "COL.", "BRIG.", "Lt.Col.", "MAJ.", "CDR",
+  "AIR CDR", "Air Marshal", "REV", "SHREE", "Swami", "MAHANT", "THE", "WING.CDR",
+] as const;
+
+/// Mirrors i-CROP's Customer Category dropdown.
+export const CUSTOMER_CATEGORIES = ["Individual", "Institutional"] as const;
+
+/// Mirrors i-CROP's Customer Subcategory1 dropdown, which depends on Customer Category.
+export const CUSTOMER_SUBCATEGORIES: Record<(typeof CUSTOMER_CATEGORIES)[number], readonly string[]> = {
+  Individual: ["Private Individual", "Corp Individual", "Fleet Individual", "Government Individual"],
+  Institutional: ["Corporate", "Fleet", "Government", "Other Organization"],
+};
+
 export const STATUS_LABELS: Record<LeadStatus, string> = {
   FRESH: "Fresh",
   PENDING: "Pending",

@@ -120,3 +120,14 @@ export async function toggleTestDrive(leadId: number): Promise<{ ok: boolean; me
   revalidateLeads(leadId);
   return { ok: true, message: done ? "Test drive marked done" : "Test drive unmarked" };
 }
+
+/**
+ * Queues this lead for the local fill-customer.js automation script, which fills (but never
+ * submits) this lead's Customer Detail fields into i-CROP's New Customer form.
+ */
+export async function requestIcropPush(leadId: number): Promise<{ ok: boolean; message: string }> {
+  await assertSoCanAct(leadId);
+  await prisma.lead.update({ where: { id: leadId }, data: { icropPushRequestedAt: new Date(), icropFilledAt: null } });
+  revalidateLeads(leadId);
+  return { ok: true, message: "Queued for i-CROP — run the automation script to fill it in" };
+}

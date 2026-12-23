@@ -1,8 +1,8 @@
 import { z } from "zod";
 import {
-  CUSTOMER_PROFILES, FINANCE_OPTIONS, LEAD_CATEGORIES, LEAD_SOURCES, LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES,
-  PENDING_REASONS, PURCHASE_PLANS, SO_FOLLOW_UP_REASONS, SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES,
-  TRADE_IN_OPTIONS,
+  CUSTOMER_CATEGORIES, CUSTOMER_PROFILES, CUSTOMER_SUBCATEGORIES, FINANCE_OPTIONS, LEAD_CATEGORIES, LEAD_SOURCES,
+  LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES, PENDING_REASONS, PURCHASE_PLANS, SO_FOLLOW_UP_REASONS,
+  SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES, TITLES, TRADE_IN_OPTIONS,
 } from "./lead-options";
 import { optionalString } from "./validation";
 import { todayIST } from "./dates";
@@ -35,21 +35,46 @@ export const QualifiedSchema = z
     salesOfficerId: z.string({ message: "Select the Sales Officer" }).min(1, "Select the Sales Officer"),
     nextFollowUp: followUpDate,
     remarks: optionalString(z.string().max(1000)),
+
+    // Customer detail (matches i-CROP's Customer Detail form)
+    title: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z.enum(TITLES).optional(),
+    ),
+    firstName: z.string({ message: "Enter the first name" }).trim().min(1, "Enter the first name").max(40),
+    lastName: optionalString(z.string().max(40)),
+    customerCategory: z.enum(CUSTOMER_CATEGORIES, { message: "Select the customer category" }),
+    customerSubCategory1: z.string({ message: "Select the subcategory" }).min(1, "Select the subcategory"),
+    organizationName: optionalString(z.string().max(100)),
+    address1: z.string({ message: "Enter the address" }).trim().min(2, "Enter the address").max(100),
+    address2: optionalString(z.string().max(100)),
+    address3: optionalString(z.string().max(100)),
+    geoStateId: z.string({ message: "Select the state" }).min(1, "Select the state"),
+    geoDistrictId: z.string({ message: "Select the district" }).min(1, "Select the district"),
+    geoCityId: z.string({ message: "Select the city/town" }).min(1, "Select the city/town"),
+    geoLocationId: z.string({ message: "Select the location" }).min(1, "Select the location"),
   })
   .superRefine((d, ctx) => {
-    if (d.tradeIn !== "Yes") return;
-    const req = (key: keyof typeof d, msg: string) => !d[key] && ctx.addIssue({ code: "custom", path: [key], message: msg });
-    req("tradeInMake", "Enter the make");
-    req("tradeInModel", "Enter the model");
-    req("tradeInOwnership", "Select ownership");
-    const year = Number(d.tradeInYear);
-    if (!d.tradeInYear || !Number.isInteger(year) || year < 1980 || year > currentYear)
-      ctx.addIssue({ code: "custom", path: ["tradeInYear"], message: `Enter a year between 1980 and ${currentYear}` });
-    const km = Number(String(d.tradeInKm ?? "").replace(/,/g, ""));
-    if (!d.tradeInKm || !Number.isFinite(km) || km < 0 || km > 2_000_000)
-      ctx.addIssue({ code: "custom", path: ["tradeInKm"], message: "Enter km driven" });
-    if (d.tradeInOwnership && !(OWNERSHIP_TYPES as readonly string[]).includes(d.tradeInOwnership))
-      ctx.addIssue({ code: "custom", path: ["tradeInOwnership"], message: "Select ownership" });
+    if (d.tradeIn === "Yes") {
+      const req = (key: keyof typeof d, msg: string) => !d[key] && ctx.addIssue({ code: "custom", path: [key], message: msg });
+      req("tradeInMake", "Enter the make");
+      req("tradeInModel", "Enter the model");
+      req("tradeInOwnership", "Select ownership");
+      const year = Number(d.tradeInYear);
+      if (!d.tradeInYear || !Number.isInteger(year) || year < 1980 || year > currentYear)
+        ctx.addIssue({ code: "custom", path: ["tradeInYear"], message: `Enter a year between 1980 and ${currentYear}` });
+      const km = Number(String(d.tradeInKm ?? "").replace(/,/g, ""));
+      if (!d.tradeInKm || !Number.isFinite(km) || km < 0 || km > 2_000_000)
+        ctx.addIssue({ code: "custom", path: ["tradeInKm"], message: "Enter km driven" });
+      if (d.tradeInOwnership && !(OWNERSHIP_TYPES as readonly string[]).includes(d.tradeInOwnership))
+        ctx.addIssue({ code: "custom", path: ["tradeInOwnership"], message: "Select ownership" });
+    }
+
+    const validSub1 = (CUSTOMER_SUBCATEGORIES[d.customerCategory] ?? []) as readonly string[];
+    if (!validSub1.includes(d.customerSubCategory1))
+      ctx.addIssue({ code: "custom", path: ["customerSubCategory1"], message: "Select a subcategory that matches the category" });
+    if (d.customerCategory === "Institutional" && !d.organizationName)
+      ctx.addIssue({ code: "custom", path: ["organizationName"], message: "Enter the organization name" });
   });
 
 export const PendingSchema = z.object({
