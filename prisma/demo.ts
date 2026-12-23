@@ -107,7 +107,7 @@ async function main() {
   const agents = [];
   for (let i = 1; i <= 2; i++) agents.push(await upsertUser({ name: `Demo Marketing Agent ${i}`, email: `agent${i}${DEMO_EMAIL}`, role: "MARKETING_AGENT" }));
 
-  const teams: { branchId: string; officers: { id: string; name: string }[] }[] = [];
+  const teams: { branchId: string; officers: { id: string; name: string; teamLeaderId: string }[] }[] = [];
   for (const b of branches) {
     const s = slug(b.name);
     // One active Sales Manager per branch: only add a demo one if the branch has none.
@@ -116,7 +116,7 @@ async function main() {
     });
     if (!realManager) await upsertUser({ name: `${b.name} Sales Manager`, email: `sm.${s}${DEMO_EMAIL}`, role: "SALES_MANAGER", branchId: b.id });
 
-    const officers: { id: string; name: string }[] = [];
+    const officers: { id: string; name: string; teamLeaderId: string }[] = [];
     for (let t = 1; t <= 2; t++) {
       const tl = await upsertUser({ name: `${b.name} TL ${t}`, email: `tl${t}.${s}${DEMO_EMAIL}`, role: "TEAM_LEADER", branchId: b.id });
       const count = t === 1 ? 2 : 1;
@@ -125,7 +125,7 @@ async function main() {
         const so = await upsertUser({
           name: `${b.name} SO ${n}`, email: `so${n}.${s}${DEMO_EMAIL}`, role: "SALES_OFFICER", branchId: b.id, teamLeaderId: tl.id,
         });
-        officers.push({ id: so.id, name: so.name });
+        officers.push({ id: so.id, name: so.name, teamLeaderId: tl.id });
       }
     }
     teams.push({ branchId: b.id, officers });
@@ -220,7 +220,7 @@ async function main() {
           finance: pick(["Inhouse", "Out-House", "Cash"]),
           testDriveType: pick(["Home Test Drive", "Showroom Visit", "Not Required"]),
           tradeIn: pick(["Yes", "Additional", "First Time"]),
-          branchId: team.branchId, salesOfficerId: so.id, soAssignedAt: qualifiedAt,
+          branchId: team.branchId, salesOfficerId: so.id, teamLeaderId: so.teamLeaderId, soAssignedAt: qualifiedAt,
         } satisfies Partial<Prisma.LeadUncheckedCreateInput>);
         if (data.tradeIn === "Yes") {
           Object.assign(data, { tradeInMake: pick(["Maruti", "Hyundai", "Honda"]), tradeInModel: pick(["Swift", "i20", "City"]),

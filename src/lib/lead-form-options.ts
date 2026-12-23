@@ -2,10 +2,12 @@ import "server-only";
 import { prisma } from "./db";
 
 export type ModelOption = { id: string; name: string; variants: { id: string; name: string }[] };
-export type BranchOption = { id: string; name: string; salesOfficers: { id: string; name: string }[] };
+/** Team Leaders belong to a branch; each one has their own Sales Officers. */
+export type TeamLeaderOption = { id: string; name: string; salesOfficers: { id: string; name: string }[] };
+export type BranchOption = { id: string; name: string; teamLeaders: TeamLeaderOption[] };
 export type QualifiedOptions = { models: ModelOption[]; branches: BranchOption[] };
 
-/** Active models (with variants) and branches (with their active Sales Officers) for the Qualified form. */
+/** Active models (with variants) and branches (with their active Team Leaders and each TL's Sales Officers). */
 export async function getQualifiedOptions(): Promise<QualifiedOptions> {
   const [models, branches] = await Promise.all([
     prisma.carModel.findMany({
@@ -19,11 +21,24 @@ export async function getQualifiedOptions(): Promise<QualifiedOptions> {
       select: {
         id: true,
         name: true,
-        users: { where: { role: "SALES_OFFICER", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } },
+        users: {
+          where: { role: "TEAM_LEADER", isActive: true },
+          orderBy: { name: "asc" },
+          select: {
+            id: true, name: true,
+            teamMembers: { where: { role: "SALES_OFFICER", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } },
+          },
+        },
       },
     }),
   ]);
-  return { models, branches: branches.map((b) => ({ id: b.id, name: b.name, salesOfficers: b.users })) };
+  return {
+    models,
+    branches: branches.map((b) => ({
+      id: b.id, name: b.name,
+      teamLeaders: b.users.map((tl) => ({ id: tl.id, name: tl.name, salesOfficers: tl.teamMembers })),
+    })),
+  };
 }
 
 export async function getActiveCacs() {

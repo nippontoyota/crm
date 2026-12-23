@@ -32,7 +32,7 @@ export const QualifiedSchema = z
     tradeInKm: optionalString(),
     tradeInOwnership: optionalString(),
     branchId: z.string({ message: "Select the branch" }).min(1, "Select the branch"),
-    salesOfficerId: z.string({ message: "Select the Sales Officer" }).min(1, "Select the Sales Officer"),
+    teamLeaderId: z.string({ message: "Select the Team Leader" }).min(1, "Select the Team Leader"),
     nextFollowUp: followUpDate,
     remarks: optionalString(z.string().max(1000)),
   })
