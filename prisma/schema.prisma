@@ -64,6 +64,7 @@ model User {
 
   cacLeads       Lead[]         @relation("CacLeads")
   soLeads        Lead[]         @relation("SoLeads")
+  tlLeads        Lead[]         @relation("TlLeads")
   createdLeads   Lead[]         @relation("CreatedLeads")
   leadActivities LeadActivity[]
   uploads        LeadUpload[]
@@ -156,6 +157,9 @@ model Lead {
   assignedAt     DateTime?
   salesOfficerId String?
   salesOfficer   User?     @relation("SoLeads", fields: [salesOfficerId], references: [id], onDelete: SetNull)
+  /// CAC picks the Team Leader when qualifying; the Team Leader then picks one of their Sales Officers.
+  teamLeaderId   String?
+  teamLeader     User?     @relation("TlLeads", fields: [teamLeaderId], references: [id], onDelete: SetNull)
   branchId       String?
   branch         Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   createdById    String?
@@ -235,6 +239,7 @@ model Lead {
 
   @@index([cacId, status])
   @@index([salesOfficerId, soStatus])
+  @@index([teamLeaderId])
   @@index([soNextFollowUpAt])
   @@index([phone])
   @@index([nextFollowUpAt])
@@ -302,3 +307,4 @@ model LeadActivity {
 
   @@index([leadId, createdAt])
 }
+

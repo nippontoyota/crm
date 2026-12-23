@@ -28,7 +28,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true, branch: { select: { name: true } } } });
 
   // Team Leader: their Sales Officers. Sales Manager: every Sales Officer of the branch.
-  const [officers, teamLeaders, leads] = await Promise.all([
+  const [officers, teamLeaders, leads, toAssign] = await Promise.all([
     prisma.user.findMany({
       where: isManager ? { role: "SALES_OFFICER", branchId: me?.branchId ?? "-" } : { role: "SALES_OFFICER", teamLeaderId: user.id },
       orderBy: [{ teamLeader: { name: "asc" } }, { name: "asc" }],
@@ -50,6 +50,8 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
         testDriveDone: true, bookedAt: true, retailedAt: true, tradeIn: true, model: { select: { name: true } },
       },
     }),
+    // Team Leader only: leads CAC qualified to them that still need a Sales Officer picked.
+    isManager ? Promise.resolve(0) : prisma.lead.count({ where: { teamLeaderId: user.id, salesOfficerId: null } }),
   ]);
 
   /* ---------- KPI cards (current stage of each lead) ---------- */
@@ -63,6 +65,10 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     else stage.retailed++;
   }
   const cards: { label: string; value: number; icon: LucideIcon; href: string; tone?: string }[] = [
+    ...(isManager ? [] : [{
+      label: "To assign", value: toAssign, icon: CircleDashed, href: "/leads?toAssign=1",
+      tone: toAssign ? "text-amber-600" : undefined,
+    }]),
     { label: "Assigned to team", value: leads.length, icon: List, href: "/leads" },
     { label: "Untouched", value: stage.untouched, icon: CircleDashed, href: "/leads?status=FRESH", tone: stage.untouched ? "text-amber-600" : undefined },
     { label: "Under follow-up", value: stage.followUp, icon: CalendarClock, href: "/leads?status=FOLLOW_UP" },

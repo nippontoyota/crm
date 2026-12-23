@@ -18,6 +18,8 @@ export type LeadsSearchParams = {
   view?: string;
   /** From/To days, for lists with a date filter (see dateRangeFrom). */
   from?: string; to?: string;
+  /** Team Leader: leads CAC handed to me that I haven't passed to a Sales Officer yet. */
+  toAssign?: string;
 };
 
 /** The lead date a list is filtered on, and what to call it. */
@@ -65,6 +67,8 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
     and.push(isSo ? { soStatus: params.status as SoStatus } : { status: params.status as LeadStatus });
   const range = dateFilter && dateRangeFrom(params);
   if (dateFilter && range) and.push({ [dateFilter.field]: dateRangeWhere(range) });
+  if (params.toAssign && user.role === "TEAM_LEADER")
+    and.push({ teamLeaderId: user.id, salesOfficerId: null });
   if (params.source) and.push({ source: params.source });
   if (params.category) and.push({ leadCategory: params.category });
   if (isAdmin && params.cac) and.push(params.cac === "none" ? { cacId: null } : { cacId: params.cac });

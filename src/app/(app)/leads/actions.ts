@@ -25,7 +25,7 @@ async function assertCanAct(leadId: number) {
   if (!user) throw new Error("Not signed in");
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
-    select: { id: true, cacId: true, status: true, qualifiedAt: true, salesOfficerId: true },
+    select: { id: true, cacId: true, status: true, qualifiedAt: true, salesOfficerId: true, teamLeaderId: true },
   });
   if (!lead) throw new Error("Lead not found");
   if (user.role !== "ADMIN" && !(user.role === "CAC" && lead.cacId === user.id)) throw new Error("Not authorised");
@@ -39,20 +39,20 @@ async function parseQualified(fd: FormData) {
   if (!parsed.success) return { errors: fieldErrors(parsed.error) } as const;
   const d = parsed.data;
 
-  const [model, so] = await Promise.all([
+  const [model, tl] = await Promise.all([
     prisma.carModel.findUnique({ where: { id: d.modelId }, include: { variants: { where: { isActive: true }, select: { id: true } } } }),
-    prisma.user.findUnique({ where: { id: d.salesOfficerId }, select: { id: true, name: true, role: true, isActive: true, branchId: true } }),
+    prisma.user.findUnique({ where: { id: d.teamLeaderId }, select: { id: true, name: true, role: true, isActive: true, branchId: true } }),
   ]);
   const errors: Record<string, string> = {};
   if (!model) errors.modelId = "Select the model";
   else if (model.variants.length > 0 && !model.variants.some((v) => v.id === d.variantId)) errors.variantId = "Select the variant";
-  if (!so || so.role !== "SALES_OFFICER" || !so.isActive || so.branchId !== d.branchId)
-    errors.salesOfficerId = "Select a Sales Officer from this branch";
+  if (!tl || tl.role !== "TEAM_LEADER" || !tl.isActive || tl.branchId !== d.branchId)
+    errors.teamLeaderId = "Select a Team Leader from this branch";
   if (Object.keys(errors).length) return { errors } as const;
 
   const yes = d.tradeIn === "Yes";
   return {
-    soName: so!.name,
+    tlName: tl!.name,
     remarks: d.remarks ?? null,
     nextFollowUpAt: fromDateInput(d.nextFollowUp),
     data: {
@@ -72,7 +72,7 @@ async function parseQualified(fd: FormData) {
       tradeInKm: yes ? Number(String(d.tradeInKm).replace(/,/g, "")) : null,
       tradeInOwnership: yes ? d.tradeInOwnership! : null,
       branchId: d.branchId,
-      salesOfficerId: d.salesOfficerId,
+      teamLeaderId: d.teamLeaderId,
       title: d.title ?? null,
       firstName: d.firstName,
       lastName: d.lastName ?? null,
@@ -99,11 +99,11 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
   if ("errors" in q) return { fieldErrors: q.errors };
 
   const now = new Date();
-  // A new (or different) Sales Officer gets the lead as Fresh.
-  const soHandOff =
-    lead.salesOfficerId !== q.data.salesOfficerId
+  // A new (or different) Team Leader clears any Sales Officer so the TL can pick again.
+  const tlHandOff =
+    lead.teamLeaderId !== q.data.teamLeaderId
       ? {
-          soStatus: "FRESH" as const, soAssignedAt: now, soReason: null, soDetail: null, soRemarks: null,
+          salesOfficerId: null, soStatus: null, soAssignedAt: null, soReason: null, soDetail: null, soRemarks: null,
           soNextFollowUpAt: null, soLastActionAt: null,
         }
       : {};
@@ -112,7 +112,7 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
       where: { id: leadId },
       data: {
         ...q.data,
-        ...soHandOff,
+        ...tlHandOff,
         status: "QUALIFIED",
         qualifiedAt: lead.qualifiedAt ?? now,
         nextFollowUpAt: q.nextFollowUpAt,
@@ -124,7 +124,7 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
       },
     }),
     prisma.leadActivity.create({
-      data: { leadId, userId: user.id, type: "QUALIFIED", detail: `Sales Officer: ${q.soName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
+      data: { leadId, userId: user.id, type: "QUALIFIED", detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     }),
   ]);
   revalidateLeads(leadId);
@@ -184,10 +184,11 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
 
   // Sales Officer: their own lead (walk-in, cold call, service reference), qualified and kept with them.
   if (user.role === "SALES_OFFICER") {
-    const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true } });
+    const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true, teamLeaderId: true } });
     if (!me?.branchId) return { error: "Your account has no branch. Ask the admin to set your branch." };
+    if (!me.teamLeaderId) return { error: "Your account has no Team Leader. Ask the admin to set one." };
     fd.set("branchId", me.branchId);
-    fd.set("salesOfficerId", user.id);
+    fd.set("teamLeaderId", me.teamLeaderId);
     if (contact.success && !(SO_LEAD_SOURCES as readonly string[]).includes(contact.data.source)) errors.source = "Select the source";
     const q = await parseQualified(fd);
     if ("errors" in q) Object.assign(errors, q.errors);
@@ -198,7 +199,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
       assignment: { mode: "none" },
       createdById: user.id,
       extra: {
-        ...q.data, status: "QUALIFIED", qualifiedAt: now, lastActionAt: now,
+        ...q.data, status: "QUALIFIED", qualifiedAt: now, lastActionAt: now, salesOfficerId: user.id,
         soStatus: "FOLLOW_UP", soAssignedAt: now, soNextFollowUpAt: q.nextFollowUpAt, soRemarks: q.remarks, soLastActionAt: now,
       },
     });
@@ -209,7 +210,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     redirect(`/leads/${id}?created=1`);
   }
 
-  // CAC: the lead is qualified right away and stays with them.
+  // CAC: the lead is qualified right away. The Team Leader will pick a Sales Officer from under them.
   if (user.role === "CAC") {
     const q = await parseQualified(fd);
     if ("errors" in q) Object.assign(errors, q.errors);
@@ -219,10 +220,10 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     const [id] = await createLeads([{ ...contact.data, phone }], {
       assignment: { mode: "cac", cacId: user.id },
       createdById: user.id,
-      extra: { ...q.data, status: "QUALIFIED", qualifiedAt: now, soStatus: "FRESH", soAssignedAt: now,nextFollowUpAt: q.nextFollowUpAt, lastActionAt: now, lastRemarks: q.remarks },
+      extra: { ...q.data, status: "QUALIFIED", qualifiedAt: now, nextFollowUpAt: q.nextFollowUpAt, lastActionAt: now, lastRemarks: q.remarks },
     });
     await prisma.leadActivity.create({
-      data: { leadId: id, userId: user.id, type: "QUALIFIED", detail: `Sales Officer: ${q.soName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
+      data: { leadId: id, userId: user.id, type: "QUALIFIED", detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     });
     revalidateLeads();
     redirect(`/leads/${id}?created=1`);
@@ -249,6 +250,41 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
   );
   revalidateLeads();
   redirect(`/leads/${id}?created=1`);
+}
+
+/* ---------- Team Leader hands the lead to one of their Sales Officers ---------- */
+
+export async function assignSalesOfficer(leadId: number, salesOfficerId: string): Promise<{ ok: boolean; message: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, message: "Not signed in" };
+  if (user.role !== "TEAM_LEADER" && user.role !== "ADMIN") return { ok: false, message: "Not authorised" };
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, teamLeaderId: true, salesOfficerId: true, branchId: true } });
+  if (!lead) return { ok: false, message: "Lead not found" };
+  if (user.role === "TEAM_LEADER" && lead.teamLeaderId !== user.id) return { ok: false, message: "Not your lead" };
+
+  const so = await prisma.user.findUnique({
+    where: { id: salesOfficerId },
+    select: { id: true, name: true, role: true, isActive: true, branchId: true, teamLeaderId: true },
+  });
+  if (!so || so.role !== "SALES_OFFICER" || !so.isActive) return { ok: false, message: "Pick an active Sales Officer" };
+  if (so.branchId !== lead.branchId) return { ok: false, message: "That Sales Officer is not in this branch" };
+  if (user.role === "TEAM_LEADER" && so.teamLeaderId !== user.id) return { ok: false, message: "That Sales Officer is not in your team" };
+
+  const now = new Date();
+  // A new Sales Officer gets the lead as Fresh; reassigning to the same one does nothing.
+  if (lead.salesOfficerId === so.id) return { ok: true, message: `Already assigned to ${so.name}` };
+  await prisma.$transaction([
+    prisma.lead.update({
+      where: { id: leadId },
+      data: {
+        salesOfficerId: so.id, soStatus: "FRESH", soAssignedAt: now,
+        soReason: null, soDetail: null, soRemarks: null, soNextFollowUpAt: null, soLastActionAt: null,
+      },
+    }),
+    prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "ASSIGNED", detail: `Sales Officer: ${so.name}`, reason: so.id } }),
+  ]);
+  revalidateLeads(leadId);
+  return { ok: true, message: `${leadNo(leadId)} handed to ${so.name}` };
 }
 
 /* ---------- Assignment (admin) ---------- */

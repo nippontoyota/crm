@@ -12,6 +12,7 @@ import { Badge } from "@/components/page-header";
 import { LeadActions } from "./lead-actions";
 import { SoLeadActions } from "./so-lead-actions";
 import { AssignControl } from "../assign-control";
+import { TlAssignSo } from "../tl-assign";
 
 const ACTIVITY_LABEL: Record<string, { label: string; color: string }> = {
   CREATED: { label: "Lead created", color: "bg-slate-400" },
@@ -61,6 +62,7 @@ export default async function LeadDetailPage({
     include: {
       cac: { select: { name: true } },
       salesOfficer: { select: { name: true } },
+      teamLeader: { select: { name: true } },
       branch: { select: { name: true } },
       createdBy: { select: { name: true } },
       upload: { select: { fileName: true } },
@@ -102,7 +104,7 @@ export default async function LeadDetailPage({
       customerLocation: lead.customerLocation ?? lead.city, nearestRto: lead.nearestRto, purchasePlan: lead.purchasePlan,
       finance: lead.finance, testDriveType: lead.testDriveType, tradeIn: lead.tradeIn, tradeInMake: lead.tradeInMake,
       tradeInModel: lead.tradeInModel, tradeInYear: lead.tradeInYear?.toString(), tradeInKm: lead.tradeInKm?.toString(),
-      tradeInOwnership: lead.tradeInOwnership, branchId: lead.branchId, salesOfficerId: lead.salesOfficerId,
+      tradeInOwnership: lead.tradeInOwnership, branchId: lead.branchId, teamLeaderId: lead.teamLeaderId,
       title: lead.title, firstName: lead.firstName ?? lead.name.split(" ")[0],
       lastName: lead.lastName ?? (lead.name.split(" ").slice(1).join(" ") || undefined),
       customerCategory: lead.customerCategory, customerSubCategory1: lead.customerSubCategory1,
@@ -117,6 +119,16 @@ export default async function LeadDetailPage({
       ? `${lead.tradeInMake} ${lead.tradeInModel} ${lead.tradeInYear} · ${lead.tradeInKm?.toLocaleString("en-IN")} km · ${lead.tradeInOwnership}`
       : lead.tradeIn;
   const branchSo = [lead.branch?.name, lead.salesOfficer?.name].filter(Boolean).join(" · ");
+  const branchTl = [lead.branch?.name, lead.teamLeader?.name].filter(Boolean).join(" · ");
+
+  // Team Leader may hand over a lead that CAC qualified to them, provided it has no SO yet or they want to reassign.
+  const isMyTlLead = user.role === "TEAM_LEADER" && lead.teamLeaderId === user.id;
+  const myOfficers = isMyTlLead
+    ? await prisma.user.findMany({
+        where: { role: "SALES_OFFICER", isActive: true, teamLeaderId: user.id, branchId: lead.branchId ?? undefined },
+        orderBy: { name: "asc" }, select: { id: true, name: true },
+      })
+    : [];
   const planFinance = [lead.purchasePlan, lead.finance].filter(Boolean).join(" · ");
 
   return (
@@ -181,6 +193,14 @@ export default async function LeadDetailPage({
           </p>
         )}
 
+        {isMyTlLead && (
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <p className="text-sm text-slate-700">
+              <b>Team Leader:</b> you{lead.salesOfficer ? ` · handed to ${lead.salesOfficer.name}` : " · not yet handed to a Sales Officer"}
+            </p>
+            <div className="mt-2"><TlAssignSo leadId={lead.id} officers={myOfficers} currentId={lead.salesOfficerId} compact /></div>
+          </div>
+        )}
         {lead.duplicateOfId && (
           <p className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
             <AlertTriangle size={14} /> Possible duplicate of{" "}
@@ -201,7 +221,14 @@ export default async function LeadDetailPage({
             )}
           </Chip>
           <Chip label="Model">{modelText}</Chip>
-          <Chip label="Branch / SO">{branchSo}</Chip>
+          <Chip label="Branch / Team">
+            {branchTl ? (
+              <>
+                {branchTl}
+                {lead.teamLeader && (lead.salesOfficer ? ` · ${lead.salesOfficer.name}` : <span className="text-amber-600"> · To assign</span>)}
+              </>
+            ) : branchSo}
+          </Chip>
           <Chip label="CAC">{lead.cac?.name ?? <span className="text-amber-600">Unassigned</span>}</Chip>
           <Chip label="Plan · Finance">{planFinance}</Chip>
         </div>

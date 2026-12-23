@@ -11,7 +11,7 @@ import type { QualifiedOptions } from "@/lib/lead-form-options";
 export type QualifiedDefaults = Partial<Record<
   | "modelId" | "variantId" | "customerProfile" | "leadCategory" | "customerLocation" | "nearestRto" | "purchasePlan"
   | "finance" | "testDriveType" | "tradeIn" | "tradeInMake" | "tradeInModel" | "tradeInYear" | "tradeInKm"
-  | "tradeInOwnership" | "branchId" | "salesOfficerId"
+  | "tradeInOwnership" | "branchId" | "teamLeaderId"
   | "title" | "firstName" | "lastName" | "customerCategory" | "customerSubCategory1" | "organizationName"
   | "address1" | "address2" | "address3" | "geoStateId" | "geoDistrictId" | "geoCityId" | "geoLocationId",
   string
@@ -55,10 +55,10 @@ export function QualifiedFields({
   const [variantId, setVariantId] = useState(defaults.variantId ?? "");
   const [tradeIn, setTradeIn] = useState(defaults.tradeIn ?? "");
   const [branchId, setBranchId] = useState(defaults.branchId ?? "");
-  const [soId, setSoId] = useState(defaults.salesOfficerId ?? "");
+  const [tlId, setTlId] = useState(defaults.teamLeaderId ?? "");
 
   const variants = options.models.find((m) => m.id === modelId)?.variants ?? [];
-  const salesOfficers = options.branches.find((b) => b.id === branchId)?.salesOfficers ?? [];
+  const teamLeaders = options.branches.find((b) => b.id === branchId)?.teamLeaders ?? [];
 
   const [customerCategory, setCustomerCategory] = useState(defaults.customerCategory ?? "");
   const [customerSubCategory1, setCustomerSubCategory1] = useState(defaults.customerSubCategory1 ?? "");
@@ -209,18 +209,18 @@ export function QualifiedFields({
         )}
       </Section>
 
-      {handOver && <Section title="Hand over to Sales Officer">
+      {handOver && <Section title="Hand over to Team Leader">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Branch" name="branchId" error={errors.branchId} required
             hint={options.branches.length === 0 ? "No branches configured. Ask the admin to add them." : undefined}>
-            <Select name="branchId" value={branchId} onChange={(v) => { setBranchId(v); setSoId(""); }}
+            <Select name="branchId" value={branchId} onChange={(v) => { setBranchId(v); setTlId(""); }}
               options={options.branches.map((b) => ({ value: b.id, label: b.name }))} />
           </Field>
-          <Field label="Sales Officer" name="salesOfficerId" error={errors.salesOfficerId} required
-            hint={branchId && salesOfficers.length === 0 ? "No active Sales Officers in this branch." : undefined}>
-            <Select name="salesOfficerId" value={soId} onChange={setSoId} disabled={!branchId || salesOfficers.length === 0}
+          <Field label="Team Leader" name="teamLeaderId" error={errors.teamLeaderId} required
+            hint={branchId && teamLeaders.length === 0 ? "No active Team Leaders in this branch." : "The Team Leader will pick a Sales Officer from their team."}>
+            <Select name="teamLeaderId" value={tlId} onChange={setTlId} disabled={!branchId || teamLeaders.length === 0}
               placeholder={branchId ? "Select…" : "Select branch first"}
-              options={salesOfficers.map((s) => ({ value: s.id, label: s.name }))} />
+              options={teamLeaders.map((t) => ({ value: t.id, label: t.name }))} />
           </Field>
         </div>
       </Section>}

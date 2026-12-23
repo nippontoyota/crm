@@ -134,7 +134,8 @@ export function leadScope(user: { id: string; role: string }): Prisma.LeadWhereI
     case "MARKETING_AGENT":
       return { createdById: user.id };
     case "TEAM_LEADER":
-      return { salesOfficer: { teamLeaderId: user.id } };
+      // Leads the CAC handed to this Team Leader (still to assign), plus leads already with one of their Sales Officers.
+      return { OR: [{ teamLeaderId: user.id }, { salesOfficer: { teamLeaderId: user.id } }] };
     case "SALES_MANAGER":
       // Every lead of the branch they manage.
       return { branch: { users: { some: { id: user.id, role: "SALES_MANAGER" } } } };
