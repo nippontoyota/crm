@@ -211,11 +211,22 @@ model Lead {
   testDriveDone    Boolean   @default(false)
   testDriveDoneAt  DateTime?
 
-  /// Location fields owned by another project that shares this database; kept here so prisma does not drop them.
-  geoStateId    String?
-  geoDistrictId String?
-  geoCityId     String?
-  geoLocationId String?
+  /// Columns owned by another project that shares this database; kept here so prisma does not drop them.
+  geoStateId           String?
+  geoDistrictId        String?
+  geoCityId            String?
+  geoLocationId        String?
+  title                String?
+  firstName            String?
+  lastName             String?
+  address1             String?
+  address2             String?
+  address3             String?
+  organizationName     String?
+  customerCategory     String?
+  customerSubCategory1 String?
+  icropFilledAt        DateTime?
+  icropPushRequestedAt DateTime?
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
