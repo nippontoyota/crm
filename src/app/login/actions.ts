@@ -3,6 +3,7 @@
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { isConnectionFailure, readWithRetry } from "@/lib/db-read";
 import { prisma } from "@/lib/db";
 import { createSession, deleteSession } from "@/lib/session";
 
@@ -21,13 +22,18 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   const email = String(formData.get("email") ?? "");
   if (!parsed.success) return { error: parsed.error.issues[0].message, email };
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
-  const ok = user && (await bcrypt.compare(parsed.data.password, user.passwordHash));
-  if (!user || !ok) return { error: "Invalid email or password", email };
-  if (!user.isActive) return { error: "Your account is disabled. Contact your admin.", email };
+  try {
+    const user = await readWithRetry(() => prisma.user.findUnique({ where: { email: parsed.data.email } }));
+    const ok = user && (await bcrypt.compare(parsed.data.password, user.passwordHash));
+    if (!user || !ok) return { error: "Invalid email or password", email };
+    if (!user.isActive) return { error: "Your account is disabled. Contact your admin.", email };
 
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  await createSession({ userId: user.id, role: user.role });
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await createSession({ userId: user.id, role: user.role });
+  } catch (error) {
+    if (!isConnectionFailure(error)) throw error;
+    return { error: "The database is temporarily unavailable. Please try signing in again.", email };
+  }
   redirect("/dashboard");
 }
 

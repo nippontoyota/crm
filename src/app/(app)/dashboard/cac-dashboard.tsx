@@ -1,7 +1,8 @@
+import { countLeads } from "@/lib/lead-counts";
+import { FollowUps } from "../leads/follow-ups/follow-ups";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { CalendarClock, Inbox, List, Plus, type LucideIcon } from "lucide-react";
-import { prisma } from "@/lib/db";
 import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST, todayIST } from "@/lib/dates";
 import { getQualifiedOptions } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
@@ -18,7 +19,7 @@ const VIEWS: View[] = ["fresh", "followups", "all", "add"];
 export async function CacDashboard({ user, params }: { user: { id: string; name: string; role: string }; params: LeadsSearchParams }) {
   const view: View = VIEWS.includes(params.view as View) ? (params.view as View) : "fresh";
   const scope = leadScope(user);
-  const count = (where: Prisma.LeadWhereInput) => prisma.lead.count({ where: { AND: [scope, where] } });
+  const count = (where: Prisma.LeadWhereInput) => countLeads({ AND: [scope, where] });
   const open: Prisma.LeadWhereInput = { status: { in: ["PENDING", "QUALIFIED"] } };
   const today = startOfTodayIST();
   const tomorrow = startOfTomorrowIST();
@@ -44,7 +45,7 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
 
   const actions: { view: View; label: string; icon: LucideIcon; badge?: number; badgeTone?: string }[] = [
     { view: "fresh", label: "Fresh Leads", icon: Inbox, badge: fresh },
-    { view: "followups", label: "Today's Follow-ups", icon: CalendarClock, badge: dueToday + overdue, badgeTone: overdue ? "bg-red-600 text-white" : undefined },
+    { view: "followups", label: "Follow-ups", icon: CalendarClock, badge: dueToday + overdue, badgeTone: overdue ? "bg-red-600 text-white" : undefined },
     { view: "all", label: "All Leads", icon: List },
     { view: "add", label: "Add Lead", icon: Plus },
   ];
@@ -104,7 +105,7 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
           />
         )}
         {view === "followups" && (
-          <FollowUps user={user} params={{ ...params, view }} counts={{ all: dueToday + overdue, today: dueToday, overdue }} />
+          <FollowUps user={user} params={{ ...params, view }} embedded />
         )}
         {view === "all" && (
           <LeadsView
@@ -121,33 +122,6 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
         {view === "add" && <AddLead role={user.role} />}
       </div>
     </div>
-  );
-}
-
-function FollowUps({
-  user, params, counts,
-}: { user: { id: string; role: string }; params: LeadsSearchParams; counts: { all: number; today: number; overdue: number } }) {
-  const today = startOfTodayIST();
-  const tomorrow = startOfTomorrowIST();
-  const due = { all: { lt: tomorrow }, today: { gte: today, lt: tomorrow }, overdue: { lt: today } };
-  const key = params.due === "today" || params.due === "overdue" ? params.due : "all";
-  return (
-    <LeadsView
-      user={user}
-      path="/dashboard"
-      baseWhere={{ status: { in: ["PENDING", "QUALIFIED"] }, nextFollowUpAt: due[key] }}
-      params={params}
-      orderBy={[{ nextFollowUpAt: "asc" }, { id: "asc" }]}
-      showStatusFilter={false}
-      className=""
-      tabs={[
-        { label: "All due", value: "", count: counts.all },
-        { label: "Today", value: "today", count: counts.today },
-        { label: "Overdue", value: "overdue", count: counts.overdue },
-      ]}
-      emptyTitle="You're all caught up"
-      emptyDescription="No follow-ups due today."
-    />
   );
 }
 

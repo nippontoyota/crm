@@ -1,30 +1,39 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { checkApiKey } from "@/lib/api-auth";
+import { authorized, claim } from "@/lib/icrop-jobs";
 import { leadNo } from "@/lib/lead-options";
 
-/**
- * Returns the oldest lead that's been queued for i-CROP (via the "Push to i-CROP" button)
- * and not yet filled, shaped for the local fill-customer.js automation script. Null if none
- * are queued.
- */
-export async function GET(req: Request) {
-  const auth = await checkApiKey(req);
-  if (!auth.ok) return NextResponse.json({ error: auth.message }, { status: auth.status });
-
-  const lead = await prisma.lead.findFirst({
-    where: { icropPushRequestedAt: { not: null }, icropFilledAt: null },
-    orderBy: { icropPushRequestedAt: "asc" },
-    include: {
-      geoState: { select: { icropValue: true, name: true } },
-      geoDistrict: { select: { icropValue: true, name: true } },
-      geoCity: { select: { icropValue: true, name: true } },
-      geoLocation: { select: { icropValue: true, name: true } },
-    },
-  });
-  if (!lead) return NextResponse.json(null);
-
+export async function POST(req: Request) {
+  if (!authorized(req, process.env.ICROP_API_TOKEN)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const result = await claim();
+  if (!result) return NextResponse.json(null);
+  const { lead, job } = result;
   return NextResponse.json({
+    jobId: job.id,
+    leadId: job.leadId,
+    queuedAt: job.queuedAt,
+    startedAt: job.startedAt,
+    name: lead.name,
+    email: lead.email,
+    source: lead.source,
+    sourceRef: lead.sourceRef,
+    createdAt: lead.createdAt,
+    leadStatus: lead.status,
+    leadCategory: lead.leadCategory,
+    salesOfficer: lead.salesOfficer?.name ?? null,
+    branch: lead.branch?.name ?? null,
+    model: lead.model?.name ?? null,
+    variant: lead.variant?.name ?? null,
+    purchasePlan: lead.purchasePlan,
+    finance: lead.finance,
+    customerProfile: lead.customerProfile,
+    customerLocation: lead.customerLocation,
+    nearestRto: lead.nearestRto,
+    testDriveType: lead.testDriveType,
+    nextFollowUpAt: lead.soNextFollowUpAt ?? lead.nextFollowUpAt,
+    demandStructure: lead.tradeIn === "Yes" ? "Replacement" : lead.tradeIn,
+    demandCode: lead.tradeIn === "Yes" ? "2_1" : lead.tradeIn === "Additional" ? "1_0" : lead.tradeIn === "First Time" ? "0_0" : null,
+    tradeInOwnership: lead.tradeInOwnership,
+    icropStatus: "21",
     id: lead.id,
     leadNo: leadNo(lead.id),
     title: lead.title,
@@ -41,11 +50,17 @@ export async function GET(req: Request) {
     district: lead.geoDistrict,
     city: lead.geoCity,
     location: lead.geoLocation,
+    icropMemo: lead.icropMemo,
+    icropCategory: lead.icropCategory,
+    icropSource: lead.icropSource,
+    icropSubSource: lead.icropSubSource,
+    icropContact: lead.icropContact,
+    icropNext: lead.icropNext,
     tradeIn: lead.tradeIn,
     tradeInMake: lead.tradeInMake,
     tradeInModel: lead.tradeInModel,
     tradeInYear: lead.tradeInYear,
     tradeInKm: lead.tradeInKm,
     lastRemarks: lead.lastRemarks,
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -1,0 +1,10 @@
+BEGIN;
+SET LOCAL lock_timeout = '3s';
+ALTER TABLE "Lead"
+  ADD COLUMN IF NOT EXISTS "icropMemo" TEXT,
+  ADD COLUMN IF NOT EXISTS "icropCategory" TEXT,
+  ADD COLUMN IF NOT EXISTS "icropSource" TEXT,
+  ADD COLUMN IF NOT EXISTS "icropSubSource" TEXT,
+  ADD COLUMN IF NOT EXISTS "icropContact" TEXT,
+  ADD COLUMN IF NOT EXISTS "icropNext" TEXT;
+COMMIT;

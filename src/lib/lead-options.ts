@@ -1,5 +1,7 @@
 import type { LeadStatus, SoStatus } from "@prisma/client";
 
+export const COLLECT_QUALIFIED_ADDRESS = false;
+
 export const LEAD_SOURCES = [
   "Meta",
   "CarWale",
@@ -22,6 +24,7 @@ export const SO_LEAD_SOURCES = ["Walk-in", "Sales Cold Call", "Service Reference
 export const LOST_REASONS = [
   "Invalid Number",
   "Wrong Number",
+  "DND",
   "Just enquired",
   "Service",
   "Used car",
@@ -48,7 +51,6 @@ export const LOST_DETAIL_PROMPT: Partial<Record<(typeof LOST_REASONS)[number], s
 
 export const PENDING_REASONS = [
   "RNR",
-  "DND",
   "Not Reachable",
   "Switched Off",
   "Busy",
@@ -65,7 +67,7 @@ export const LEAD_CATEGORIES = ["Hot", "Warm", "Cold"] as const;
 export const PURCHASE_PLANS = ["Immediate", "1-2 Months", "2-3 Months", "3+ Months"] as const;
 export const FINANCE_OPTIONS = ["Inhouse", "Out-House", "Cash"] as const;
 export const TEST_DRIVE_TYPES = ["Home Test Drive", "Showroom Visit", "Not Required"] as const;
-export const TRADE_IN_OPTIONS = ["Yes", "Additional", "First Time"] as const;
+export const TRADE_IN_OPTIONS = ["First Time", "Replacement", "Additional"] as const;
 export const OWNERSHIP_TYPES = ["1st Owner", "2nd Owner", "3rd Owner", "4th Owner or more"] as const;
 
 /// Mirrors i-CROP's Title dropdown (Customer Detail form).

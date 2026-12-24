@@ -1,7 +1,7 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -89,6 +89,7 @@ export async function createUser(_: FormState, formData: FormData): Promise<Form
     if (u) return u;
     throw e;
   }
+  revalidateTag("lead-options");
   revalidatePath("/users");
   return { ok: true, message: `${data.name} was added` };
 }
@@ -129,6 +130,7 @@ export async function updateUser(_: FormState, formData: FormData): Promise<Form
     if (u) return u;
     throw e;
   }
+  revalidateTag("lead-options");
   revalidatePath("/users");
   return { ok: true, message: `${data.name} was updated` };
 }
@@ -151,5 +153,6 @@ export async function setUserActive(id: string, isActive: boolean) {
   const admin = await assertRole("ADMIN");
   if (id === admin.id) throw new Error("You cannot disable your own account");
   await prisma.user.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
   revalidatePath("/users");
 }

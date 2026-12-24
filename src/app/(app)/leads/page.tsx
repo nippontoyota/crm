@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Download, Plus, Upload } from "lucide-react";
+import { currentTLLeadsMTD } from "@/lib/tl-assignments";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/page-header";
 import { AgentStats } from "./agent-stats";
@@ -16,11 +17,12 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
     redirect(`/dashboard?${qs}`);
   }
 
+  const tlMTD = user.role === "TEAM_LEADER" && params.view === "tl-mtd";
   const title = { ADMIN: "All Leads", MARKETING_AGENT: "My Leads", TEAM_LEADER: "Team Leads", SALES_MANAGER: "Branch Leads" }[user.role];
   const description = {
     ADMIN: "Every lead in the system. Select leads to assign or reassign them to CAC.",
     MARKETING_AGENT: "Leads you have added. They are shared with the CAC team automatically.",
-    TEAM_LEADER: "Leads handed to the Sales Officers in your team.",
+    TEAM_LEADER: "Overdue follow-ups first, then leads awaiting a Sales Officer (oldest first), then the newest assigned leads.",
     SALES_MANAGER: "Every lead of your branch.",
   }[user.role];
 
@@ -28,10 +30,11 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
     <div>
       <PageHeader
         crumb="Leads"
-        title={title}
-        description={description}
+        title={tlMTD ? "MTD Leads" : title}
+        description={tlMTD ? "Leads currently assigned to you that you received this month, including those awaiting a Sales Officer." : description}
         actions={
           <>
+            {tlMTD && <Link href="/leads" className="btn-secondary">All team leads</Link>}
             {user.role === "ADMIN" && (
               <>
                 <a href="/api/leads/template" download className="btn-secondary"><Download size={16} /> Download sample Excel</a>
@@ -48,7 +51,7 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
       <LeadsView
         user={user}
         path="/leads"
-        baseWhere={{}}
+        baseWhere={tlMTD ? currentTLLeadsMTD(user.id) : {}}
         params={params}
         orderBy={[{ id: "desc" }]}
         emptyTitle="No leads found"

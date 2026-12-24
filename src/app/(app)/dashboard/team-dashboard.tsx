@@ -1,5 +1,8 @@
+import { FlagLog } from "../leads/flag-log";
 import Link from "next/link";
 import { BadgeCheck, CalendarClock, Car, CircleDashed, List, XCircle, type LucideIcon } from "lucide-react";
+import { countLeads } from "@/lib/lead-counts";
+import { currentTLLeadsMTD } from "@/lib/tl-assignments";
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -28,7 +31,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true, branch: { select: { name: true } } } });
 
   // Team Leader: their Sales Officers. Sales Manager: every Sales Officer of the branch.
-  const [officers, teamLeaders, leads, toAssign] = await Promise.all([
+  const [officers, teamLeaders, leads, toAssign, mtd, flags] = await Promise.all([
     prisma.user.findMany({
       where: isManager ? { role: "SALES_OFFICER", branchId: me?.branchId ?? "-" } : { role: "SALES_OFFICER", teamLeaderId: user.id },
       orderBy: [{ teamLeader: { name: "asc" } }, { name: "asc" }],
@@ -52,6 +55,12 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     }),
     // Team Leader only: leads CAC qualified to them that still need a Sales Officer picked.
     isManager ? Promise.resolve(0) : prisma.lead.count({ where: { teamLeaderId: user.id, salesOfficerId: null } }),
+    isManager ? 0 : countLeads(currentTLLeadsMTD(user.id)),
+    isManager ? prisma.leadFlag.findMany({
+      where: { lead: leadScope(user) },
+      include: { lead: { select: { name: true } } },
+      orderBy: [{ closedAt: { sort: "desc", nulls: "first" } }, { openedAt: "desc" }],
+    }) : [],
   ]);
 
   /* ---------- KPI cards (current stage of each lead) ---------- */
@@ -64,8 +73,10 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     else if (s === "BOOKED") stage.booked++;
     else stage.retailed++;
   }
-  const cards: { label: string; value: number; icon: LucideIcon; href: string; tone?: string }[] = [
+  const cards: { label: string; value: number; icon?: LucideIcon; href: string; tone?: string }[] = [
     ...(isManager ? [] : [{
+      label: "MTD Leads", value: mtd, tone: "text-brand-700", href: "/leads?view=tl-mtd",
+    }, {
       label: "To assign", value: toAssign, icon: CircleDashed, href: "/leads?toAssign=1",
       tone: toAssign ? "text-amber-600" : undefined,
     }]),
@@ -163,9 +174,18 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
         {" · "}{officers.length} Sales {officers.length === 1 ? "Officer" : "Officers"}
       </p>
 
-      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className={`mt-6 grid grid-cols-2 gap-4 ${isManager ? "sm:grid-cols-3 lg:grid-cols-6" : "md:grid-cols-4"}`}>
         {cards.map((c) => {
-          const Icon = c.icon;
+          if (!isManager) {
+            return (
+              <Link key={c.label} href={c.href}
+                className="card flex flex-col justify-between gap-2 p-4 transition-colors hover:border-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                <span className="text-sm text-slate-600">{c.label}</span>
+                <span className={`text-3xl font-semibold tabular-nums ${c.tone ?? "text-slate-900"}`}>{c.value}</span>
+              </Link>
+            );
+          }
+          const Icon = c.icon ?? List;
           return (
             <Link key={c.label} href={c.href} className="card flex items-start justify-between p-4 transition-shadow hover:shadow-md">
               <div>
@@ -177,6 +197,8 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
           );
         })}
       </div>
+
+      {isManager && <FlagLog flags={flags} canClose />}
 
       {isManager && (
         <EtbrTable title="Team Leader wise ETBR" firstColumn="Team Leader" subColumn="Sales Officers" rows={tlRows} empty="No Team Leaders in this branch yet." />
