@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowLeft, MessageCircle, Phone } from "lucide-react";
 import { Collapsible } from "@/components/collapsible";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { formatDate, formatDateTime, startOfTodayIST, todayIST } from "@/lib/dates";
+import { formatDate, formatDateTime, startOfTodayIST, todayIST, toDateInput } from "@/lib/dates";
 import { CATEGORY_BADGE, SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { getActiveCacs, getQualifiedOptions } from "@/lib/lead-form-options";
 import { assignmentNames, getLeadDetail } from "@/lib/lead-detail";
@@ -27,6 +27,7 @@ const ACTIVITY_LABEL: Record<string, { label: string; color: string }> = {
   SO_FOLLOW_UP: { label: "Follow-up (Sales)", color: "bg-amber-500" },
   SO_LOST: { label: "Lost (Sales)", color: "bg-red-500" },
   BOOKED: { label: "Booked", color: "bg-violet-500" },
+  BOOKING_CANCELLED: { label: "Booking Cancelled", color: "bg-rose-500" },
   RETAILED: { label: "Retailed", color: "bg-emerald-600" },
   TEST_DRIVE_DONE: { label: "Test drive done", color: "bg-emerald-500" },
   TEST_DRIVE_UNDONE: { label: "Test drive unmarked", color: "bg-slate-400" },
@@ -77,13 +78,43 @@ export default async function LeadDetailPage({
   const salesView = isSo || user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER";
   const canActSo = !!lead.salesOfficerId && (user.role === "ADMIN" || (isSo && lead.salesOfficerId === user.id));
   const soStatus = lead.soStatus ?? (lead.salesOfficerId ? "FRESH" : null);
+  const bookingCatalog = canActSo ? await prisma.carModel.findMany({
+    where: { isActive: true },
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true,
+      variants: {
+        where: { isActive: true }, orderBy: { name: "asc" },
+        select: { id: true, name: true, colors: { where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } } },
+      },
+    },
+  }) : [];
+  const initialModel = bookingCatalog.find(model => model.id === lead.modelId);
+  const initialSuffix1 = initialModel?.variants.find(suffix => suffix.id === lead.variantId);
+  const initialColor1 = initialSuffix1?.colors.find(color => color.id === lead.bookingColor1Id);
+  const initialSuffix2 = initialModel?.variants.find(suffix => suffix.id === lead.bookingSecondVariantId && suffix.id !== initialSuffix1?.id);
+  const initialColor2 = initialSuffix2?.colors.find(color => color.id === lead.bookingColor2Id && color.name.trim().toLocaleLowerCase("en-US") !== initialColor1?.name.trim().toLocaleLowerCase("en-US"));
+  const bookingDefaults = {
+    modelId: initialModel?.id ?? "",
+    suffix1Id: initialSuffix1?.id ?? "",
+    color1Id: initialColor1?.id ?? "",
+    suffix2Id: initialSuffix2?.id ?? "",
+    color2Id: initialColor2?.id ?? "",
+    customerName: lead.bookingCustomerName ?? lead.name,
+    aadhaarPhone: lead.bookingAadhaarPhone ?? lead.phone,
+    secondPhone: lead.bookingSecondPhone ?? "",
+    address: lead.bookingAddress ?? [lead.address1, lead.address2, lead.address3].filter(Boolean).join(", "),
+    amount: lead.bookingAmount?.toString() ?? "",
+    remarks: lead.soRemarks ?? "",
+  };
   // Sales Officers work with their own follow-up dates and remarks.
   // Lost leads have no next follow-up; ones lost earlier may still hold a date.
-  const soFollowUpAt = soStatus === "LOST" ? null : lead.soNextFollowUpAt;
+  const soFollowUpAt = soStatus === "LOST" || soStatus === "BOOKING_CANCELLED" ? null : lead.soNextFollowUpAt;
   const followUpAt = salesView ? soFollowUpAt : lead.nextFollowUpAt;
   const remarks = salesView ? lead.soRemarks : lead.lastRemarks;
   const soOutcome =
-    soStatus === "BOOKED" ? `Booked · Order ID ${lead.orderId}`
+    soStatus === "BOOKED" ? `Booked${lead.bookedAt ? ` · ${formatDate(lead.bookedAt)}` : ""}`
+    : soStatus === "BOOKING_CANCELLED" ? `Booking Cancelled: ${lead.soReason}${lead.soRemarks ? ` — ${lead.soRemarks}` : ""}`
     : soStatus === "RETAILED" ? `Retailed · DN Number ${lead.dnNumber}`
     : soStatus === "LOST" ? `Lost: ${lead.soReason}${lead.soDetail ? ` — ${lead.soDetail}` : ""}`
     : soStatus === "FOLLOW_UP" ? `Follow-up: ${lead.soReason}`
@@ -94,12 +125,6 @@ export default async function LeadDetailPage({
       modelId: lead.modelId, variantId: lead.variantId, customerProfile: lead.customerProfile, leadCategory: lead.leadCategory,
       customerLocation: lead.customerLocation ?? lead.city, nearestRto: lead.nearestRto, purchasePlan: lead.purchasePlan,
       finance: lead.finance, testDriveType: lead.testDriveType, tradeIn: lead.tradeIn === "Yes" ? "Replacement" : lead.tradeIn, tradeInMake: lead.tradeInMake,
-      icropMemo: lead.icropMemo,
-      icropCategory: lead.icropCategory,
-      icropSource: lead.icropSource,
-      icropSubSource: lead.icropSubSource,
-      icropContact: lead.icropContact,
-      icropNext: lead.icropNext,
       tradeInModel: lead.tradeInModel, tradeInYear: lead.tradeInYear?.toString(), tradeInKm: lead.tradeInKm?.toString(),
       tradeInOwnership: lead.tradeInOwnership, branchId: lead.branchId, teamLeaderId: lead.teamLeaderId,
       title: lead.title, firstName: lead.firstName ?? lead.name.split(" ")[0],
@@ -107,6 +132,8 @@ export default async function LeadDetailPage({
       customerCategory: lead.customerCategory, customerSubCategory1: lead.customerSubCategory1,
       organizationName: lead.organizationName, address1: lead.address1, address2: lead.address2, address3: lead.address3,
       geoStateId: lead.geoStateId, geoDistrictId: lead.geoDistrictId, geoCityId: lead.geoCityId, geoLocationId: lead.geoLocationId,
+      nextFollowUp: lead.nextFollowUpAt && toDateInput(lead.nextFollowUpAt) >= todayIST() ? toDateInput(lead.nextFollowUpAt) : undefined,
+      remarks: lead.lastRemarks,
     }).filter(([, v]) => v != null),
   ) as Record<string, string>;
 
@@ -177,13 +204,14 @@ export default async function LeadDetailPage({
           {canActSo && (
             <div className="col-span-full min-w-0">
               <SoLeadActions
-                showUsedCar={!canAct}
                 leadId={lead.id}
                 leadName={`${leadNo(lead.id)} · ${lead.name}`}
                 today={todayIST()}
                 testDriveDone={lead.testDriveDone}
-                icropStatus={latestJob?.status ?? "NONE"}
-                canRetry={!!latestJob?.startedAt && Date.now() - latestJob.startedAt.getTime() > 1800000}
+                bookingCatalog={bookingCatalog}
+                bookingDefaults={bookingDefaults}
+                soStatus={soStatus}
+                canCancelBooking={isSo && lead.salesOfficerId === user.id}
               />
             </div>
           )}
@@ -250,6 +278,25 @@ export default async function LeadDetailPage({
           <Chip label="Plan · Finance">{planFinance}</Chip>
         </div>
 
+        {soStatus === "BOOKED" && (
+          <section className="rounded-lg border border-slate-200 p-3">
+            <h2 className="mb-2 text-sm font-semibold text-slate-900">Booking details</h2>
+            <dl className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+              <Cell label="Customer name" value={lead.bookingCustomerName} />
+              <Cell label="Phone linked to Aadhaar" value={lead.bookingAadhaarPhone} />
+              <Cell label="Second phone" value={lead.bookingSecondPhone} />
+              <Cell label="Customer address" value={lead.bookingAddress} />
+              <Cell label="Booked model" value={lead.model?.name} />
+              <Cell label="Suffix 1" value={lead.variant?.name} />
+              <Cell label="Colour 1" value={lead.bookingColor1?.name} />
+              <Cell label="Suffix 2" value={lead.bookingSecondVariant?.name} />
+              <Cell label="Colour 2" value={lead.bookingColor2?.name} />
+              <Cell label="Booking amount collected" value={lead.bookingAmount ? `₹${lead.bookingAmount.toFixed(2)}` : undefined} />
+              <Cell label="Booked on" value={lead.bookedAt && formatDateTime(lead.bookedAt)} />
+            </dl>
+          </section>
+        )}
+
         {remarks && (
           <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700"><span className="text-slate-500">Last remarks:</span> {remarks}</p>
         )}
@@ -287,7 +334,7 @@ export default async function LeadDetailPage({
               {lead.salesOfficerId && (
                 <>
                   <Cell label="Test drive done" value={lead.testDriveDoneAt ? formatDateTime(lead.testDriveDoneAt) : "No"} />
-                  <Cell label="Order ID" value={lead.orderId && `${lead.orderId} · ${lead.bookedAt ? formatDate(lead.bookedAt) : ""}`} />
+                  <Cell label="Booked on" value={lead.bookedAt && formatDate(lead.bookedAt)} />
                   <Cell label="DN Number" value={lead.dnNumber && `${lead.dnNumber} · ${lead.retailedAt ? formatDate(lead.retailedAt) : ""}`} />
                   {!salesView && <Cell label="SO follow-up" value={soFollowUpAt && formatDate(soFollowUpAt)} />}
                 </>

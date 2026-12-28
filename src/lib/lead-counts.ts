@@ -41,7 +41,7 @@ export async function salesCounts(officer: string, day: string, all: DateRange, 
       count(*) FILTER (WHERE "bookedAt" >= ${timestamp(month)})::int AS "bookedMonth",
       count(*) FILTER (WHERE "soStatus" = 'RETAILED')::int AS retailed,
       count(*) FILTER (WHERE "retailedAt" >= ${timestamp(month)})::int AS "retailedMonth",
-      count(*) FILTER (WHERE "soStatus" = 'LOST')::int AS lost,
+      count(*) FILTER (WHERE "soStatus" IN ('LOST', 'BOOKING_CANCELLED'))::int AS lost,
       count(*) FILTER (WHERE ${inRange(Prisma.sql`"soAssignedAt"`, all)})::int AS "allInRange",
       count(*) FILTER (WHERE "soStatus" = 'BOOKED' AND ${inRange(Prisma.sql`"bookedAt"`, booked)})::int AS "bookedInRange",
       count(*) FILTER (WHERE "soStatus" = 'RETAILED' AND ${inRange(Prisma.sql`"retailedAt"`, retailed)})::int AS "retailedInRange"

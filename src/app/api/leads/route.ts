@@ -48,13 +48,17 @@ export async function POST(req: NextRequest) {
   if (!isValidPhone(phone)) return NextResponse.json({ error: "phone must be a 10-digit Indian mobile number" }, { status: 422 });
 
   const model = d.model ? await prisma.carModel.findFirst({ where: { name: d.model } }) : null;
-  const [id] = await createLeads(
+  const result = await createLeads(
     [{
       name: d.name, phone, email: d.email || null, city: d.city ?? null, source: apiKey.source,
       sourceRef: d.sourceRef ?? null, campaign: d.campaign ?? null, enquiryNote: d.note ?? null, modelId: model?.id ?? null,
     }],
-    { assignment: { mode: "round_robin" } },
+    { assignment: { mode: "round_robin" }, actor: null },
   );
+  if (result.rejected.length) {
+    return NextResponse.json({ error: result.rejected[0].message }, { status: 409 });
+  }
+  const [id] = result.ids;
   revalidateTag("lead-counts");
   revalidatePath("/dashboard");
   await prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } });

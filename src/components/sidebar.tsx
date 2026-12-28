@@ -11,7 +11,7 @@ import type { Role } from "@prisma/client";
 type Item = { href: string; label: string; icon: LucideIcon; badge?: number; badgeTone?: "red" | "brand"; exact?: boolean; view?: string };
 type Group = { title?: string; items: Item[] };
 
-function navFor(role: Role, counts: { fresh: number; due: number; overdue: number; notifications: number }): Group[] {
+function navFor(role: Role, counts: { due: number; overdue: number; notifications: number }): Group[] {
   const dashboard: Item = { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true };
   switch (role) {
     case "ADMIN":
@@ -20,7 +20,6 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
           items: [
             dashboard,
             { href: "/leads", label: "All Leads", icon: List, exact: true },
-            { href: "/leads/fresh", label: "Fresh Leads", icon: Inbox, badge: counts.fresh },
             { href: "/leads/follow-ups", label: "Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
             { href: "/leads/upload", label: "Leads Assign", icon: Upload },
             { href: "/leads/new", label: "Add Lead", icon: Plus },
@@ -31,7 +30,7 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
           items: [
             { href: "/users", label: "Users", icon: Users },
             { href: "/settings/branches", label: "Branches", icon: Building2 },
-            { href: "/settings/models", label: "Models & Variants", icon: Car },
+            { href: "/settings/models", label: "Models & Suffixes", icon: Car },
             { href: "/settings/api-keys", label: "Lead API Keys", icon: KeyRound },
           ],
         },
@@ -41,8 +40,8 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
         {
           items: [
             dashboard,
-            { href: "/dashboard?view=notifications", label: "Notifications", icon: Bell, badge: counts.notifications, view: "notifications" },
-            { href: "/leads/fresh", label: "Fresh Leads", icon: Inbox, badge: counts.fresh },
+            { href: "/notifications", label: "Notifications", icon: Bell, badge: counts.notifications, exact: true },
+            { href: "/dashboard?view=fresh", label: "Fresh Leads", icon: Inbox, view: "fresh" },
             { href: "/leads/follow-ups", label: "Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
             { href: "/leads", label: "All Leads", icon: List, exact: true },
             { href: "/leads/new", label: "Add Lead", icon: Plus },
@@ -52,17 +51,19 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
     case "MARKETING_AGENT":
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }, { href: "/leads/new", label: "Add Lead", icon: Plus }] }];
     case "SALES_OFFICER":
-      return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
+      return [{ items: [dashboard, { href: "/notifications", label: "Notifications", icon: Bell, badge: counts.notifications, exact: true }, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
     case "TEAM_LEADER":
     case "SALES_MANAGER": {
-      const items: Item[] = [dashboard, { href: "/leads", label: "Team Leads", icon: List, exact: true }];
+      const items: Item[] = [dashboard];
+      if (role === "TEAM_LEADER") items.push({ href: "/notifications", label: "Notifications", icon: Bell, badge: counts.notifications, exact: true });
+      items.push({ href: "/leads", label: "Team Leads", icon: List, exact: true });
       if (role === "SALES_MANAGER") items.push({ href: "/flags", label: "Flags", icon: Flag });
       return [{ items }];
     }
   }
 }
 
-export function Sidebar({ role, counts }: { role: Role; counts: { fresh: number; due: number; overdue: number; notifications: number } }) {
+export function Sidebar({ role, counts }: { role: Role; counts: { due: number; overdue: number; notifications: number } }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const groups = navFor(role, counts);
@@ -110,7 +111,7 @@ export function Sidebar({ role, counts }: { role: Role; counts: { fresh: number;
 }
 
 /** Bottom tab bar for phones. */
-export function MobileNav({ role, counts }: { role: Role; counts: { fresh: number; due: number; overdue: number; notifications: number } }) {
+export function MobileNav({ role, counts }: { role: Role; counts: { due: number; overdue: number; notifications: number } }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const items = navFor(role, counts).flatMap((g) => g.items).slice(0, 5);

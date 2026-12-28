@@ -12,7 +12,7 @@ export const salesListSelect = {
   id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, leadCategory: true, model: { select: { name: true } },
   soStatus: true, soAssignedAt: true, soLastActionAt: true, soNextFollowUpAt: true, soReason: true,
   testDriveDone: true, icropFilledAt: true, bookedAt: true, retailedAt: true, createdAt: true,
-  orderId: true, dnNumber: true, duplicateOfId: true,
+  dnNumber: true, duplicateOfId: true,
 } satisfies Prisma.LeadSelect;
 export type SalesLead = Prisma.LeadGetPayload<{ select: typeof salesListSelect }>;
 
@@ -47,7 +47,7 @@ export function filterSales(leads: SalesLead[], name: string, day: string, input
     dueToday: count(l => due(l) >= today && due(l) < tomorrow), overdue: count(l => due(l) < today),
     booked: count(l => l.soStatus === "BOOKED"), bookedMonth: count(l => !!l.bookedAt && +l.bookedAt >= month),
     retailed: count(l => l.soStatus === "RETAILED"), retailedMonth: count(l => !!l.retailedAt && +l.retailedAt >= month),
-    lost: count(l => l.soStatus === "LOST"), allInRange: count(l => matchesDate(l, "all")),
+    lost: count(l => l.soStatus === "LOST" || l.soStatus === "BOOKING_CANCELLED"), allInRange: count(l => matchesDate(l, "all")),
     bookedInRange: count(l => l.soStatus === "BOOKED" && matchesDate(l, "booked")),
     retailedInRange: count(l => l.soStatus === "RETAILED" && matchesDate(l, "retailed")),
   };
@@ -65,7 +65,7 @@ export function filterSales(leads: SalesLead[], name: string, day: string, input
       case "fresh": return l.soStatus === "FRESH";
       case "booked": return l.soStatus === "BOOKED" && matchesDate(l, view);
       case "retailed": return l.soStatus === "RETAILED" && matchesDate(l, view);
-      case "lost": return l.soStatus === "LOST";
+      case "lost": return l.soStatus === "LOST" || l.soStatus === "BOOKING_CANCELLED";
       case "followups": return input.due === "overdue" ? due(l) < today : due(l) < tomorrow && (input.due !== "today" || due(l) >= today);
     }
   });
@@ -82,14 +82,14 @@ export function filterSales(leads: SalesLead[], name: string, day: string, input
   const page = Math.max(1, Math.min(Math.ceil(results.length / PAGE_SIZE), Math.trunc(Number(input.page)) || 1));
   const rows = results.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE).map((l): LeadRowData => {
     const status = l.soStatus ?? "FRESH";
-    const follow = status === "LOST" ? null : l.soNextFollowUpAt;
+    const follow = status === "LOST" || status === "BOOKING_CANCELLED" ? null : l.soNextFollowUpAt;
     const date = view === "fresh" ? l.soAssignedAt : dateFilter ? l[dateFilter.field] : l.createdAt;
     return {
       id: l.id, no: leadNo(l.id), name: l.name, phone: l.phone, source: leadSourceLabel(l.source, l.leadSubSource, l.additionalSources ?? []),
       statusLabel: SO_STATUS_LABELS[status], statusBadge: SO_STATUS_BADGE[status],
       testDriveDone: l.testDriveDone, icropComplete: !!l.icropFilledAt, category: l.leadCategory,
       model: l.model?.name ?? null, cac: null, salesOfficer: name,
-      reason: status === "BOOKED" ? `Order ${l.orderId}` : status === "RETAILED" ? `DN ${l.dnNumber}` : l.soReason,
+      reason: status === "BOOKED" ? "Booked" : status === "RETAILED" ? `DN ${l.dnNumber}` : l.soReason,
       nextFollowUp: follow ? formatDate(follow) : null, overdue: !!follow && +follow < today,
       dueToday: !!follow && +follow >= today && +follow < tomorrow, date: date ? formatDate(date) : "—",
       duplicate: l.duplicateOfId !== null, flagged: false,

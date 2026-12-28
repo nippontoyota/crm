@@ -139,7 +139,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       select: {
         id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, status: true, soStatus: true,
         testDriveDone: true, icropFilledAt: true, leadCategory: true, duplicateOfId: true,
-        pendingReason: true, lostReason: true, soReason: true, soDetail: true, orderId: true, dnNumber: true,
+        pendingReason: true, lostReason: true, soReason: true, soDetail: true, dnNumber: true,
         createdAt: true, soAssignedAt: true, bookedAt: true, retailedAt: true,
         nextFollowUpAt: true, soNextFollowUpAt: true,
         cac: { select: { name: true } },
@@ -183,7 +183,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   const tomorrow = startOfTomorrowIST().getTime();
   const freshSales = user.role === "SALES_OFFICER" && params.view === "fresh";
   const rows: LeadRowData[] = leads.map((l) => {
-    const followUpAt = isSo ? (l.soStatus === "LOST" ? null : l.soNextFollowUpAt) : l.nextFollowUpAt;
+    const followUpAt = isSo ? (l.soStatus === "LOST" || l.soStatus === "BOOKING_CANCELLED" ? null : l.soNextFollowUpAt) : l.nextFollowUpAt;
     const due = followUpAt?.getTime();
     const soStatus = l.soStatus ?? "FRESH";
     const date = freshSales ? l.soAssignedAt : dateFilter ? l[dateFilter.field] : l.createdAt;
@@ -202,7 +202,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       cac: l.cac?.name ?? null,
       salesOfficer: l.salesOfficer?.name ?? null,
       reason: isSo
-        ? soStatus === "BOOKED" ? `Order ${l.orderId}` : soStatus === "RETAILED" ? `DN ${l.dnNumber}` : l.soReason
+        ? soStatus === "BOOKED" ? "Booked" : soStatus === "RETAILED" ? `DN ${l.dnNumber}` : l.soReason
         : l.status === "PENDING" ? l.pendingReason : l.status === "LOST" ? l.lostReason : null,
       nextFollowUp: followUpAt ? formatDate(followUpAt) : null,
       overdue: due !== undefined && due < today,

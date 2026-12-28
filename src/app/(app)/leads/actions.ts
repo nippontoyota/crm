@@ -9,7 +9,7 @@ import { prisma } from "@/lib/db";
 import { assertRole, getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
 import { COLLECT_QUALIFIED_ADDRESS, LEAD_SOURCES, LEGACY_TELE_IN_SUB_SOURCES, MANUAL_LEAD_SOURCES, SO_LEAD_SOURCES, TELE_IN_SUB_SOURCES, leadNo, leadSourceLabel } from "@/lib/lead-options";
-import { ContactSchema, LostSchema, PendingSchema, QualifiedSchema } from "@/lib/lead-schemas";
+import { ContactSchema, LostSchema, PendingSchema, QualifiedSchema, UsedCarSchema } from "@/lib/lead-schemas";
 import { createLeads, getAssignedCacIds, isValidPhone, nextCacsRoundRobin, normalizePhone, sourceAssignmentKey, type Assignment, type NewLeadInput } from "@/lib/leads";
 import { fieldErrors, optionalString } from "@/lib/validation";
 import type { FormState } from "@/components/ui";
@@ -67,12 +67,6 @@ async function parseQualified(fd: FormData) {
       purchasePlan: d.purchasePlan,
       finance: d.finance,
       testDriveType: d.testDriveType,
-      icropMemo: d.icropMemo,
-      icropCategory: d.icropCategory,
-      icropSource: d.icropSource,
-      icropSubSource: d.icropSubSource,
-      icropContact: d.icropContact,
-      icropNext: d.icropNext,
       tradeIn: yes ? "Yes" : d.tradeIn, // Preserve the dashboard exchange flag.
       tradeInMake: yes ? d.tradeInMake! : null,
       tradeInModel: yes ? d.tradeInModel! : null,
@@ -139,6 +133,68 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
   ]);
   revalidateLeads(leadId);
   return { ok: true, message: `${leadNo(leadId)} marked Qualified` };
+}
+
+export async function markUsedCar(_: FormState, fd: FormData): Promise<FormState> {
+  const leadId = Number(fd.get("leadId"));
+  const { user, lead } = await assertCanAct(leadId);
+  const parsed = UsedCarSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) } as const;
+  const d = parsed.data;
+
+  const tl = await prisma.user.findUnique({
+    where: { id: d.teamLeaderId },
+    select: { id: true, name: true, role: true, isActive: true, branchId: true },
+  });
+  if (!tl || tl.role !== "TEAM_LEADER" || !tl.isActive || tl.branchId !== d.branchId)
+    return { fieldErrors: { teamLeaderId: "Select a Team Leader from this branch" } } as const;
+
+  const now = new Date();
+  const nextFollowUpAt = fromDateInput(d.nextFollowUp);
+  const changedTL = lead.teamLeaderId !== d.teamLeaderId;
+  const tlHandOff = changedTL
+    ? {
+        salesOfficerId: null, soStatus: null, soAssignedAt: null, soReason: null, soDetail: null, soRemarks: null,
+        soNextFollowUpAt: null, soLastActionAt: null,
+      }
+    : {};
+
+  await prisma.$transaction([
+    prisma.lead.update({
+      where: { id: leadId },
+      data: {
+        ...tlHandOff,
+        status: "QUALIFIED",
+        qualifiedAt: lead.qualifiedAt ?? now,
+        tradeIn: "Yes",
+        tradeInMake: d.tradeInMake,
+        tradeInModel: d.tradeInModel,
+        tradeInYear: Number(d.tradeInYear),
+        tradeInKm: Number(String(d.tradeInKm).replace(/,/g, "")),
+        tradeInOwnership: d.tradeInOwnership ?? null,
+        branchId: d.branchId,
+        teamLeaderId: d.teamLeaderId,
+        leadCategory: d.leadCategory,
+        nextFollowUpAt,
+        lastRemarks: d.remarks ?? null,
+        lastActionAt: now,
+        pendingReason: null,
+        lostReason: null,
+        lostDetail: null,
+      },
+    }),
+    prisma.leadActivity.create({
+      data: {
+        leadId, userId: user.id, type: "QUALIFIED", createdAt: now,
+        reason: changedTL ? TL_ASSIGNED : null,
+        detail: `Team Leader: ${tl.name} · Used car`,
+        remarks: d.remarks ?? null,
+        nextFollowUpAt,
+      },
+    }),
+  ]);
+  revalidateLeads(leadId);
+  return { ok: true, message: `${leadNo(leadId)} marked Qualified (Used car)` };
 }
 
 export async function markPending(_: FormState, fd: FormData): Promise<FormState> {
@@ -211,14 +267,17 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     if (Object.keys(errors).length || !contact.success || "errors" in q) return { fieldErrors: errors };
 
     const now = new Date();
-    const [id] = await createLeads([{ ...contact.data, phone, leadSubSource: contact.data.source === "Tele-in" ? leadSubSource : null }], {
+    const result = await createLeads([{ ...contact.data, phone, leadSubSource: contact.data.source === "Tele-in" ? leadSubSource : null }], {
       assignment: { mode: "none" },
       createdById: user.id,
+      actor: { id: user.id, role: user.role, branchId: me.branchId },
       extra: {
         ...q.data, status: "QUALIFIED", qualifiedAt: now, lastActionAt: now, salesOfficerId: user.id,
         soStatus: "FOLLOW_UP", soAssignedAt: now, soNextFollowUpAt: q.nextFollowUpAt, soRemarks: q.remarks, soLastActionAt: now,
       },
     });
+    if (result.rejected.length) return { error: result.rejected[0].message };
+    const [id] = result.ids;
     await prisma.leadActivity.create({
       data: { leadId: id, userId: user.id, type: "QUALIFIED", createdAt: now, reason: TL_ASSIGNED, detail: "Added by Sales Officer", remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     });
@@ -233,11 +292,14 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     if (Object.keys(errors).length || !contact.success || "errors" in q) return { fieldErrors: errors };
 
     const now = new Date();
-    const [id] = await createLeads([{ ...contact.data, phone }], {
+    const result = await createLeads([{ ...contact.data, phone }], {
       assignment: { mode: "cac", cacId: user.id },
       createdById: user.id,
+      actor: { id: user.id, role: user.role, branchId: user.branchId },
       extra: { ...q.data, status: "QUALIFIED", qualifiedAt: now, nextFollowUpAt: q.nextFollowUpAt, lastActionAt: now, lastRemarks: q.remarks },
     });
+    if (result.rejected.length) return { error: result.rejected[0].message };
+    const [id] = result.ids;
     await prisma.leadActivity.create({
       data: { leadId: id, userId: user.id, type: "QUALIFIED", createdAt: now, reason: TL_ASSIGNED, detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     });
@@ -260,10 +322,12 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
   if (Object.keys(errors).length || !contact.success) return { fieldErrors: errors };
 
   const source = isAgent ? "Marketing Agent" : contact.data.source;
-  const [id] = await createLeads(
+  const result = await createLeads(
     [{ ...contact.data, source, phone, leadSubSource: !isAgent && source === "Tele-in" ? leadSubSource : null, modelId: modelId ?? null, eventName: isAgent ? eventName : null }],
-    { assignment, createdById: user.id },
+    { assignment, createdById: user.id, actor: { id: user.id, role: user.role, branchId: user.branchId } },
   );
+  if (result.rejected.length) return { error: result.rejected[0].message };
+  const [id] = result.ids;
   revalidateLeads();
   redirect(`/leads/${id}?created=1`);
 }
@@ -410,6 +474,7 @@ export type UploadResult = {
   assignedExisting?: number;
   duplicateAccepted?: number;
   duplicateRejected?: number;
+  blockedByDuplicatePolicy?: number;
   needsReview?: boolean;
 };
 
@@ -508,7 +573,7 @@ async function parseUploadFile(fileValue: FormDataEntryValue | null, includeUnas
     const priorOutcome = (lead: (typeof existing)[number] | undefined): "LOST" | "RETAILED" | undefined => {
       if (!lead) return undefined;
       if (lead.soStatus === "RETAILED") return "RETAILED";
-      if (lead.status === "LOST" || lead.soStatus === "LOST") return "LOST";
+      if (lead.status === "LOST" || lead.soStatus === "LOST" || lead.soStatus === "BOOKING_CANCELLED") return "LOST";
       return undefined;
     };
     for (const row of rows) {
@@ -707,15 +772,20 @@ export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Pr
     const label = outcome === "RETAILED" ? "Retailed" : "Lost";
     return `${leadNumber ? `Matching lead ${leadNumber}` : "Matching lead"} was previously marked ${label}.`;
   });
-  const ids = await createLeads(inputs, {
+  const createdResult = await createLeads(inputs, {
     assignment,
     createdById: admin.id,
+    actor: { id: admin.id, role: admin.role, branchId: admin.branchId },
     uploadRecord: inputs.length ? { fileName, mode, totalRows, created: inputs.length, failed: failed.length, uploadedById: admin.id } : undefined,
     matchExistingSource: true,
     assignedCacIds: newAssignmentIds,
     createdRemarks,
-    notifyPendingDuplicates: true,
   });
+  const ids = createdResult.ids;
+  const blocked = createdResult.rejected.map(rejection => ({
+    row: acceptedFileRows[rejection.index].row,
+    reason: rejection.message,
+  }));
 
   let assignedExisting = 0;
   if (existingRows.length) {
@@ -743,5 +813,10 @@ export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Pr
   const duplicates = await prisma.lead.count({ where: { id: { in: ids }, duplicateOfId: { not: null } } });
 
   revalidateLeads();
-  return { ok: true, previewToken, fileName, totalRows, created: ids.length, duplicates, failed: failed.slice(0, 100), unassigned: mode === "none", sourceAdjusted, assignedExisting, duplicateAccepted, duplicateRejected };
+  return {
+    ok: true, previewToken, fileName, totalRows, created: ids.length, duplicates,
+    failed: [...failed, ...blocked].slice(0, 100), unassigned: mode === "none",
+    sourceAdjusted, assignedExisting, duplicateAccepted, duplicateRejected,
+    blockedByDuplicatePolicy: blocked.length,
+  };
 }

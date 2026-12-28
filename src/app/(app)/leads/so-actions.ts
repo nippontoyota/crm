@@ -1,13 +1,14 @@
 "use server";
 
-import { enqueue } from "@/lib/icrop-jobs";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db";
+import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
 import { leadNo } from "@/lib/lead-options";
-import { BookedSchema, RetailedSchema, SoFollowUpSchema, SoLostSchema } from "@/lib/lead-schemas";
+import { BookedSchema, RetailedSchema, SoCancelBookingSchema, SoFollowUpSchema, SoLostSchema } from "@/lib/lead-schemas";
 import { fieldErrors } from "@/lib/validation";
+import { isValidPhone, normalizePhone } from "@/lib/leads";
 import type { FormState } from "@/components/ui";
 
 function revalidateLeads(id: number) {
@@ -21,7 +22,7 @@ function revalidateLeads(id: number) {
 async function assertSoCanAct(leadId: number) {
   const user = await getCurrentUser();
   if (!user) throw new Error("Not signed in");
-  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, salesOfficerId: true, testDriveDone: true } });
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, salesOfficerId: true, testDriveDone: true, soStatus: true } });
   if (!lead || !lead.salesOfficerId) throw new Error("Lead not found");
   if (user.role !== "ADMIN" && !(user.role === "SALES_OFFICER" && lead.salesOfficerId === user.id)) throw new Error("Not authorised");
   return { user, lead };
@@ -71,21 +72,106 @@ export async function markBooked(_: FormState, fd: FormData): Promise<FormState>
   const { user } = await assertSoCanAct(leadId);
   const parsed = BookedSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { orderId, remarks } = parsed.data;
-  const now = new Date();
+  const { customerName, aadhaarPhone, secondPhone, address, modelId, suffix1Id, color1Id, suffix2Id, color2Id, amount, remarks } = parsed.data;
+  const normalizedAadhaarPhone = normalizePhone(aadhaarPhone);
+  const phoneErrors: Record<string, string> = {};
+  if (!isValidPhone(normalizedAadhaarPhone)) phoneErrors.aadhaarPhone = "Enter a valid 10-digit phone number";
+  if (Object.keys(phoneErrors).length) return { fieldErrors: phoneErrors };
 
-  await prisma.$transaction([
-    prisma.lead.update({
+  const model = await prisma.carModel.findFirst({
+    where: { id: modelId, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      variants: {
+        where: { isActive: true },
+        select: { id: true, name: true, colors: { where: { isActive: true }, select: { id: true, name: true } } },
+      },
+    },
+  });
+  const errors: Record<string, string> = {};
+  if (!model) return { fieldErrors: { modelId: "Select an active model" } };
+  const suffix1 = model.variants.find(suffix => suffix.id === suffix1Id);
+  const suffix2 = suffix2Id ? model.variants.find(suffix => suffix.id === suffix2Id) : undefined;
+  const color1 = suffix1?.colors.find(color => color.id === color1Id);
+  const color2 = suffix2 && color2Id ? suffix2.colors.find(color => color.id === color2Id) : undefined;
+  if (!suffix1) errors.suffix1Id = "Select an active suffix under this model";
+  if (suffix1 && !color1) errors.color1Id = "Select an active color under suffix 1";
+  if (suffix2Id && !suffix2) errors.suffix2Id = "Select an active suffix under this model";
+  if (suffix2Id === suffix1Id) errors.suffix2Id = "Suffix 2 must differ from suffix 1";
+  if (color2Id && !suffix2Id) errors.color2Id = "Select suffix 2 before choosing colour 2";
+  if (color2Id && suffix2 && !color2) errors.color2Id = "Select an active color under suffix 2";
+  if (color1 && color2 && color1.name.trim().toLocaleLowerCase("en-US") === color2.name.trim().toLocaleLowerCase("en-US")) {
+    errors.color2Id = "Colour 2 must differ from colour 1";
+  }
+  if (Object.keys(errors).length) return { fieldErrors: errors };
+
+  const now = new Date();
+  const amountDecimal = new Prisma.Decimal(amount);
+  const detail = [
+    `${model.name} ${suffix1?.name ?? ""}`.trim(),
+    color1?.name,
+    suffix2?.name,
+    color2?.name,
+    `Booking amount: ₹${amountDecimal.toFixed(2)}`,
+  ].filter(Boolean).join(" · ");
+
+  await prisma.$transaction(async tx => {
+    await tx.lead.update({
       where: { id: leadId },
       data: {
-        soStatus: "BOOKED", orderId, bookedAt: now, soReason: null, soDetail: null, soRemarks: remarks ?? null,
+        name: customerName,
+        phone: normalizedAadhaarPhone,
+        address1: address,
+        address2: null,
+        address3: null,
+        modelId: model.id,
+        variantId: suffix1?.id ?? null,
+        soStatus: "BOOKED", bookedAt: now, soReason: null, soDetail: null, soRemarks: remarks ?? null,
         soNextFollowUpAt: null, soLastActionAt: now,
+        bookingCustomerName: customerName,
+        bookingAadhaarPhone: normalizedAadhaarPhone,
+        bookingSecondPhone: secondPhone ?? null,
+        bookingAddress: address,
+        bookingAmount: amountDecimal,
+        bookingSecondVariantId: suffix2?.id ?? null,
+        bookingColor1Id: color1?.id ?? null,
+        bookingColor2Id: color2?.id ?? null,
       },
-    }),
-    prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "BOOKED", detail: `Order ID: ${orderId}`, remarks } }),
-  ]);
+    });
+    await tx.leadActivity.create({ data: { leadId, userId: user.id, type: "BOOKED", detail, remarks } });
+  });
   revalidateLeads(leadId);
   return { ok: true, message: `${leadNo(leadId)} marked Booked` };
+}
+
+/** The assigned Sales Officer cancels an active booking when the customer withdraws. */
+export async function cancelBooking(_: FormState, fd: FormData): Promise<FormState> {
+  const leadId = Number(fd.get("leadId"));
+  const { user, lead } = await assertSoCanAct(leadId);
+  if (user.role !== "SALES_OFFICER") return { error: "Only the assigned Sales Officer can cancel a booking" };
+  if (lead.soStatus !== "BOOKED") return { error: "This lead is not booked" };
+  const parsed = SoCancelBookingSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { reason, remarks } = parsed.data;
+  const now = new Date();
+
+  await prisma.$transaction(async tx => {
+    const updated = await tx.lead.updateMany({
+      where: { id: leadId, soStatus: "BOOKED" },
+      data: {
+        soStatus: "BOOKING_CANCELLED", soReason: reason, soDetail: null, soRemarks: remarks ?? null,
+        soNextFollowUpAt: null, soLastActionAt: now, bookedAt: null,
+        bookingCustomerName: null, bookingAadhaarPhone: null, bookingSecondPhone: null,
+        bookingAddress: null, bookingAmount: null, bookingSecondVariantId: null,
+        bookingColor1Id: null, bookingColor2Id: null,
+      },
+    });
+    if (!updated.count) throw new Error("This lead is not booked");
+    await tx.leadActivity.create({ data: { leadId, userId: user.id, type: "BOOKING_CANCELLED", reason, remarks } });
+  });
+  revalidateLeads(leadId);
+  return { ok: true, message: `${leadNo(leadId)} booking cancelled` };
 }
 
 export async function markRetailed(_: FormState, fd: FormData): Promise<FormState> {
@@ -123,10 +209,3 @@ export async function toggleTestDrive(leadId: number): Promise<{ ok: boolean; me
   return { ok: true, message: done ? "Test drive marked done" : "Test drive unmarked" };
 }
 
-/** Queue a lead for i-CROP processing. */
-export async function requestIcropPush(leadId: number): Promise<{ ok: boolean; message: string }> {
-  const { user } = await assertSoCanAct(leadId);
-  const queued = await enqueue(leadId, user.id);
-  revalidateLeads(leadId);
-  return { ok: queued, message: queued ? "Queued for i-CROP" : "Already queued or processing in i-CROP" };
-}

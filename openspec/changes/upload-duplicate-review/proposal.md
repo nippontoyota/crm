@@ -11,8 +11,8 @@ Excel uploads can contain phone numbers that already belong to leads in the CRM.
 - Let the admin accept a match to create the uploaded row and mark it as a duplicate of the existing lead, or reject it to skip that uploaded row.
 - When an accepted row has a different source, preserve the primary source and add the incoming source to the source provenance of the matched lead and accepted duplicate.
 - When the matched CRM lead is Lost or Retailed, add a remark to the accepted duplicate's history recording that prior outcome and the matched lead number.
-- When an accepted duplicate matches a Pending CRM lead, notify the CAC assigned to that lead with details of the existing lead and new enquiry.
-- Let the assigned CAC mark the notification, removing only the notification record while retaining both leads and their source history.
+- When an accepted duplicate from another source matches a CRM lead assigned to a Sales Officer and/or Team Leader, notify each assigned user with details of the existing lead and repeat enquiry.
+- Let assigned CACs, Sales Officers, and Team Leaders view and mark their notifications, removing only the notification record while retaining both leads and their source history.
 - Rejecting a row leaves its matched lead unchanged; no existing leads are deleted or merged.
 - Require every detected match to have an explicit decision before completing the upload, and verify the match again when applying the upload.
 - Report accepted, rejected, and invalid rows in the upload result.

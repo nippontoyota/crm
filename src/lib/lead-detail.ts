@@ -20,6 +20,9 @@ export function getLeadDetail(id: number, user: { id: string; role: string }) {
       upload: { select: { fileName: true } },
       model: { select: { name: true } },
       variant: { select: { name: true } },
+      bookingSecondVariant: { select: { name: true } },
+      bookingColor1: { select: { name: true } },
+      bookingColor2: { select: { name: true } },
       ...(cac || manager ? {
         flags: {
           where: manager ? {} : { openedById: user.id },

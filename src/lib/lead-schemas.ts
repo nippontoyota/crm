@@ -1,9 +1,10 @@
-import { categories, methods, nextMethods, sources, makers } from "./icrop";
+import { makers } from "./icrop";
 import { z } from "zod";
 import {
   COLLECT_QUALIFIED_ADDRESS, CUSTOMER_CATEGORIES, CUSTOMER_PROFILES, CUSTOMER_SUBCATEGORIES, FINANCE_OPTIONS, LEAD_CATEGORIES, LEAD_SOURCES,
-  LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES, PENDING_REASONS, PURCHASE_PLANS, SO_FOLLOW_UP_REASONS,
-  SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES, TITLES, TRADE_IN_OPTIONS,
+  LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES, PENDING_REASONS, PURCHASE_PLANS, SO_BOOKING_CANCEL_OTHER,
+  SO_BOOKING_CANCEL_REASONS, SO_FOLLOW_UP_REASONS, SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES, TITLES,
+  TRADE_IN_OPTIONS,
 } from "./lead-options";
 import { optionalString } from "./validation";
 import { todayIST } from "./dates";
@@ -15,9 +16,6 @@ const followUpDate = z
 
 const currentYear = new Date().getFullYear();
 
-const choice = (options: Record<string, string>) =>
-  z.string({ message: "Select an option" }).refine(v => Object.hasOwn(options, v), "Select a valid option");
-
 const addressSchema = z.object({
   address1: z.string({ message: "Enter the address" }).trim().min(2, "Enter the address").max(100),
   address2: optionalString(z.string().max(100)),
@@ -27,6 +25,44 @@ const addressSchema = z.object({
   geoCityId: z.string({ message: "Select the city/town" }).min(1, "Select the city/town"),
   geoLocationId: z.string({ message: "Select the location" }).min(1, "Select the location"),
 });
+
+type TradeInFields = {
+  tradeInMake?: string | null;
+  tradeInModel?: string | null;
+  tradeInYear?: string | null;
+  tradeInKm?: string | null;
+  tradeInOwnership?: string | null;
+};
+
+function validateTradeIn(d: TradeInFields, ctx: z.RefinementCtx) {
+  if (!Object.hasOwn(makers, d.tradeInMake ?? ""))
+    ctx.addIssue({ code: "custom", path: ["tradeInMake"], message: "Select a maker" });
+  if (!Object.hasOwn(makers[d.tradeInMake ?? ""]?.choices ?? {}, d.tradeInModel ?? ""))
+    ctx.addIssue({ code: "custom", path: ["tradeInModel"], message: "Select a matching model" });
+  const year = Number(d.tradeInYear);
+  if (!d.tradeInYear || !Number.isInteger(year) || year < 1998 || year > currentYear)
+    ctx.addIssue({ code: "custom", path: ["tradeInYear"], message: `Enter a year between 1998 and ${currentYear}` });
+  const km = Number(String(d.tradeInKm ?? "").replace(/,/g, ""));
+  if (!d.tradeInKm || !Number.isInteger(km) || km < 0 || km > 2_000_000)
+    ctx.addIssue({ code: "custom", path: ["tradeInKm"], message: "Enter km driven" });
+  if (d.tradeInOwnership && !(OWNERSHIP_TYPES as readonly string[]).includes(d.tradeInOwnership))
+    ctx.addIssue({ code: "custom", path: ["tradeInOwnership"], message: "Select ownership" });
+}
+
+export const UsedCarSchema = z
+  .object({
+    tradeInMake: z.string({ message: "Select a maker" }).min(1, "Select a maker"),
+    tradeInModel: z.string({ message: "Select a matching model" }).min(1, "Select a matching model"),
+    tradeInYear: z.string({ message: "Select model year" }).min(1, "Select model year"),
+    tradeInKm: z.string({ message: "Enter km driven" }).min(1, "Enter km driven"),
+    tradeInOwnership: optionalString(),
+    branchId: z.string({ message: "Select the branch" }).min(1, "Select the branch"),
+    teamLeaderId: z.string({ message: "Select the Team Leader" }).min(1, "Select the Team Leader"),
+    leadCategory: z.enum(LEAD_CATEGORIES, { message: "Select Hot, Warm or Cold" }),
+    nextFollowUp: followUpDate,
+    remarks: optionalString(z.string().max(1000)),
+  })
+  .superRefine((d, ctx) => validateTradeIn(d, ctx));
 
 export const QualifiedSchema = z
   .object({
@@ -40,12 +76,6 @@ export const QualifiedSchema = z
     finance: z.enum(FINANCE_OPTIONS, { message: "Select finance" }),
     testDriveType: z.enum(TEST_DRIVE_TYPES, { message: "Select the test drive type" }),
     tradeIn: z.enum(TRADE_IN_OPTIONS, { message: "Select demand structure" }),
-    icropMemo: z.string({ message: "Enter an activity memo" }).trim().min(1, "Enter an activity memo").max(1000),
-    icropCategory: choice(categories),
-    icropSource: z.string({ message: "Select a source" }).refine(v => Object.hasOwn(sources, v), "Select a source"),
-    icropSubSource: z.string({ message: "Select a sub-source" }),
-    icropContact: choice(methods),
-    icropNext: choice(nextMethods),
     tradeInMake: optionalString(z.string().max(40)),
     tradeInModel: optionalString(z.string().max(40)),
     tradeInYear: optionalString(),
@@ -75,22 +105,7 @@ export const QualifiedSchema = z
         for (const issue of address.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
       }
     }
-    if (!Object.hasOwn(sources[d.icropSource]?.choices ?? {}, d.icropSubSource))
-      ctx.addIssue({ code: "custom", path: ["icropSubSource"], message: "Select a matching sub-source" });
-    if (d.tradeIn === "Replacement") {
-      if (!Object.hasOwn(makers, d.tradeInMake ?? ""))
-        ctx.addIssue({ code: "custom", path: ["tradeInMake"], message: "Select a maker" });
-      if (!Object.hasOwn(makers[d.tradeInMake ?? ""]?.choices ?? {}, d.tradeInModel ?? ""))
-        ctx.addIssue({ code: "custom", path: ["tradeInModel"], message: "Select a matching model" });
-      const year = Number(d.tradeInYear);
-      if (!d.tradeInYear || !Number.isInteger(year) || year < 1998 || year > currentYear)
-        ctx.addIssue({ code: "custom", path: ["tradeInYear"], message: `Enter a year between 1998 and ${currentYear}` });
-      const km = Number(String(d.tradeInKm ?? "").replace(/,/g, ""));
-      if (!d.tradeInKm || !Number.isInteger(km) || km < 0 || km > 2_000_000)
-        ctx.addIssue({ code: "custom", path: ["tradeInKm"], message: "Enter km driven" });
-      if (d.tradeInOwnership && !(OWNERSHIP_TYPES as readonly string[]).includes(d.tradeInOwnership))
-        ctx.addIssue({ code: "custom", path: ["tradeInOwnership"], message: "Select ownership" });
-    }
+    if (d.tradeIn === "Replacement") validateTradeIn(d, ctx);
 
     const validSub1 = (CUSTOMER_SUBCATEGORIES[d.customerCategory] ?? []) as readonly string[];
     if (!validSub1.includes(d.customerSubCategory1))
@@ -138,8 +153,29 @@ export const SoLostSchema = z
   });
 
 export const BookedSchema = z.object({
-  orderId: z.string({ message: "Enter the Order ID" }).trim().min(1, "Enter the Order ID").max(50),
+  customerName: z.string().trim().min(2, "Enter the customer name").max(80),
+  aadhaarPhone: z.string().trim().min(1, "Enter the phone linked to Aadhaar").max(25),
+  secondPhone: optionalString(z.string().max(25)),
+  address: z.string().trim().min(3, "Enter the customer address").max(500),
+  modelId: z.string().min(1, "Select a model"),
+  suffix1Id: z.string().min(1, "Select suffix 1"),
+  color1Id: z.string().min(1, "Select colour 1"),
+  suffix2Id: optionalString(z.string().max(100)),
+  color2Id: optionalString(z.string().max(100)),
+  amount: z.string().trim()
+    .min(1, "Enter the booking amount")
+    .max(13, "Enter a valid amount")
+    .regex(/^\d+(?:\.\d{1,2})?$/, "Enter a valid amount")
+    .refine(value => Number(value) > 0, "Booking amount must be greater than zero"),
   remarks: optionalString(z.string().max(1000)),
+});
+
+export const SoCancelBookingSchema = z.object({
+  reason: z.enum(SO_BOOKING_CANCEL_REASONS, { message: "Select a cancellation reason" }),
+  remarks: optionalString(z.string().max(1000)),
+}).superRefine((d, ctx) => {
+  if (d.reason === SO_BOOKING_CANCEL_OTHER && !d.remarks)
+    ctx.addIssue({ code: "custom", path: ["remarks"], message: "Enter remarks" });
 });
 
 export const RetailedSchema = z.object({

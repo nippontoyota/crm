@@ -2,13 +2,13 @@ import type { Prisma } from "@prisma/client";
 
 export function teamLeadGroups(today: Date) {
   const notOverdue: Prisma.LeadWhereInput = {
-    OR: [{ soNextFollowUpAt: null }, { soNextFollowUpAt: { gte: today } }, { soStatus: "LOST" }],
+    OR: [{ soNextFollowUpAt: null }, { soNextFollowUpAt: { gte: today } }, { soStatus: { in: ["LOST", "BOOKING_CANCELLED"] } }],
   };
   return [
     {
       filter: {
         soNextFollowUpAt: { lt: today },
-        OR: [{ soStatus: null }, { soStatus: { not: "LOST" } }],
+        OR: [{ soStatus: null }, { soStatus: { notIn: ["LOST", "BOOKING_CANCELLED"] } }],
       },
       order: [{ soNextFollowUpAt: "asc" }, { id: "asc" }],
     },

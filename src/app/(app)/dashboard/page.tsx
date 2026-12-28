@@ -2,7 +2,7 @@ import { countLeads } from "@/lib/lead-counts";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, Clock, Inbox, List, Plus, Upload, UserX, XCircle, type LucideIcon,
+  AlertTriangle, CalendarClock, CheckCircle2, Clock, List, Plus, Upload, UserX, XCircle, type LucideIcon,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
@@ -50,8 +50,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   let quick: { href: string; label: string; icon: LucideIcon }[] = [];
 
   if (user.role === "ADMIN") {
-    const [fresh, due, overdue, pending, qualifiedMonth, lostMonth, unassigned] = await Promise.all([
-      count({ status: "FRESH" }),
+    const [due, overdue, pending, qualifiedMonth, lostMonth, unassigned] = await Promise.all([
       count({ ...open, nextFollowUpAt: { gte: startOfTodayIST(), lt: startOfTomorrowIST() } }),
       count({ ...open, nextFollowUpAt: { lt: startOfTodayIST() } }),
       count({ status: "PENDING" }),
@@ -60,7 +59,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       count({ cacId: null }),
     ]);
     stats = [
-      { label: "Fresh leads", value: fresh, icon: Inbox, href: "/leads/fresh" },
       { label: "Follow-ups due today", value: due, icon: CalendarClock, href: "/leads/follow-ups?due=today" },
       { label: "Overdue follow-ups", value: overdue, icon: AlertTriangle, href: "/leads/follow-ups?due=overdue", tone: overdue ? "text-red-600" : undefined },
       { label: "Pending", value: pending, icon: Clock, href: "/leads?status=PENDING" },

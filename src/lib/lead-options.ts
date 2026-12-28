@@ -178,12 +178,25 @@ export const SO_LOST_DETAIL_PROMPT: Partial<Record<(typeof SO_LOST_REASONS)[numb
   "Lost to Co-dealer": "Which dealer?",
 };
 
+export const SO_BOOKING_CANCEL_OTHER = "Other";
+export const SO_BOOKING_CANCEL_REASONS = [
+  "Customer Changed Mind",
+  "Finance Rejected",
+  "Lost to Competition",
+  "Lost to Co-dealer",
+  "Price / Discount Issue",
+  "Delivery Delay",
+  "Vehicle Not Available",
+  SO_BOOKING_CANCEL_OTHER,
+] as const;
+
 export const SO_STATUS_LABELS: Record<SoStatus, string> = {
   FRESH: "Fresh",
   FOLLOW_UP: "Follow-up",
   LOST: "Lost",
   BOOKED: "Booked",
   RETAILED: "Retailed",
+  BOOKING_CANCELLED: "Booking Cancelled",
 };
 
 export const SO_STATUS_BADGE: Record<SoStatus, string> = {
@@ -192,6 +205,7 @@ export const SO_STATUS_BADGE: Record<SoStatus, string> = {
   LOST: "bg-slate-100 text-slate-600 ring-slate-200",
   BOOKED: "bg-violet-50 text-violet-700 ring-violet-200",
   RETAILED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  BOOKING_CANCELLED: "bg-rose-50 text-rose-700 ring-rose-200",
 };
 
 export const leadNo =(id: number) => `L-${String(id).padStart(5, "0")}`;

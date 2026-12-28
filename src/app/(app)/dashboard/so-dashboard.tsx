@@ -73,7 +73,7 @@ export async function SoDashboard({ user, params }: { user: { id: string; name: 
         {view === "all" && list({}, [{ id: "desc" }], "No leads found", "Try changing the dates or filters.")}
         {view === "booked" && list({ soStatus: "BOOKED" }, [{ bookedAt: "desc" }], "No bookings found", "Try changing the dates.")}
         {view === "retailed" && list({ soStatus: "RETAILED" }, [{ retailedAt: "desc" }], "No retails found", "Try changing the dates.")}
-        {view === "lost" && list({ soStatus: "LOST" }, [{ soLastActionAt: "desc" }, { id: "desc" }], "No lost leads")}
+        {view === "lost" && list({ soStatus: { in: ["LOST", "BOOKING_CANCELLED"] } }, [{ soLastActionAt: "desc" }, { id: "desc" }], "No lost leads")}
       </div>
     </div>
   );

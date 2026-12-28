@@ -73,21 +73,33 @@ When an accepted upload row matches a CRM lead that is Lost or Retailed, the sys
 - **WHEN** an administrator rejects a duplicate whose matching CRM lead is Lost or Retailed
 - **THEN** no new lead or prior-outcome remark is created
 
-### Requirement: Accepted duplicates notify the assigned CAC for pending leads
-When a newly created duplicate matches an existing CRM lead with CAC status Pending and the existing lead has an assigned CAC, the system SHALL create a notification for that CAC with details of both leads.
+### Requirement: Accepted duplicates notify assigned lead owners about repeat enquiries
+When an accepted duplicate from a different source matches an existing CRM lead assigned to a Sales Officer and/or Team Leader, the system SHALL notify each assigned sales-side user. The existing CAC behavior SHALL remain: notify the assigned CAC when the matched lead is Pending. Each recipient SHALL see details of both leads.
 
-#### Scenario: Accepted duplicate matches an assigned Pending lead
-- **WHEN** a duplicate lead is created for a phone number whose existing CRM lead is Pending and assigned to a CAC
-- **THEN** the assigned CAC receives a notification showing the existing lead and new enquiry details
+#### Scenario: Accepted duplicate from another source matches a lead assigned to Sales Officer and Team Leader
+- **WHEN** an administrator accepts an uploaded row with the same normalized phone and a different source from an existing CRM lead assigned to a Sales Officer and Team Leader
+- **THEN** both assigned users receive a notification showing the existing lead and repeat enquiry details
 
-#### Scenario: Accepted duplicate matches a Pending lead without a CAC
-- **WHEN** a duplicate lead is created for an unassigned Pending lead
+#### Scenario: Accepted duplicate from another source matches a lead assigned to one sales-side owner
+- **WHEN** an accepted duplicate matches a lead assigned to only a Sales Officer or only a Team Leader
+- **THEN** the assigned user receives a notification showing both leads
+
+#### Scenario: Accepted duplicate source was already recorded
+- **WHEN** an accepted duplicate matches a CRM lead whose recorded source provenance already includes the uploaded source
+- **THEN** the system does not create a Sales Officer or Team Leader repeat-enquiry notification for that match
+
+#### Scenario: CAC notification applies to an assigned Pending lead
+- **WHEN** an accepted duplicate matches a Pending lead assigned to a CAC
+- **THEN** the assigned CAC receives a notification showing the existing lead and repeat enquiry details
+
+#### Scenario: Pending lead has no CAC
+- **WHEN** an accepted duplicate matches an unassigned Pending lead
 - **THEN** the system creates no CAC notification
 
-#### Scenario: CAC marks a notification
-- **WHEN** the assigned CAC marks a duplicate-interest notification
-- **THEN** the notification is removed from the CAC notification section and both lead records remain in the database
+#### Scenario: Assigned user marks a notification
+- **WHEN** an assigned CAC, Sales Officer, or Team Leader marks a repeat-enquiry notification
+- **THEN** only that user's notification is removed and both lead records remain in the database
 
 #### Scenario: Duplicate is rejected during upload review
-- **WHEN** an administrator rejects a duplicate matching an assigned Pending lead
+- **WHEN** an administrator rejects a duplicate matching an assigned lead
 - **THEN** the system creates no lead and no notification

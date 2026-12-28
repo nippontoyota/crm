@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { UsedCarButton } from "./used-car-button";
+import { UsedCarButton, UsedCarDrawer } from "./used-car-button";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { ChoiceGroup, Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
 import { LOST_DETAIL_PROMPT, LOST_REASONS, PENDING_REASONS } from "@/lib/lead-options";
@@ -9,7 +9,7 @@ import type { QualifiedOptions } from "@/lib/lead-form-options";
 import { markLost, markPending, markQualified } from "../actions";
 import { QualifiedFields, type QualifiedDefaults } from "../qualified-fields";
 
-type Kind = "qualified" | "pending" | "lost";
+type Kind = "qualified" | "pending" | "lost" | "used-car";
 
 function useDone(state: FormState, onDone: (m?: string) => void) {
   useEffect(() => {
@@ -115,7 +115,7 @@ export function LeadActions({
         <button onClick={() => setOpen("lost")} className="lead-action cursor-pointer border border-slate-300 bg-white text-red-700 hover:bg-red-50">
           <XCircle size={16} /> Lost
         </button>
-        <UsedCarButton />
+        <UsedCarButton onClick={() => setOpen("used-car")} />
       </div>
       {open === "qualified" && (
         <Drawer title="Mark as Qualified" subtitle={leadName} onClose={() => setOpen(null)} wide>
@@ -131,6 +131,9 @@ export function LeadActions({
         <Drawer title="Mark as Lost" subtitle={leadName} onClose={() => setOpen(null)}>
           <LostForm leadId={leadId} onDone={done} />
         </Drawer>
+      )}
+      {open === "used-car" && (
+        <UsedCarDrawer leadId={leadId} leadName={leadName} options={options} defaults={defaults} today={today} onDone={done} />
       )}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </>
