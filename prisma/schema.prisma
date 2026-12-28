@@ -277,6 +277,11 @@ model Lead {
   icropPushRequestedAt DateTime?
   icropSubSource       String?
   leadSubSource        String?
+  icropCategory        String?
+  icropContact         String?
+  icropMemo            String?
+  icropNext            String?
+  icropSource          String?
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
