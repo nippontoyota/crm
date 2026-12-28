@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, UserRoundCheck } from "lucide-react";
 import { Toast } from "@/components/ui";
 import { assignLeads } from "./actions";
@@ -13,7 +12,6 @@ export function AssignControl({
   const [to, setTo] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const router = useRouter();
 
   const submit = () =>
     start(async () => {
@@ -22,7 +20,6 @@ export function AssignControl({
       if (res.ok) {
         setTo("");
         onAssigned?.();
-        router.refresh();
       }
     });
 

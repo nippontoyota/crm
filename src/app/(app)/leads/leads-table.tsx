@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Flag } from "lucide-react";
 import { CATEGORY_BADGE } from "@/lib/lead-options";
 import { Badge, EmptyState } from "@/components/page-header";
 import { AssignControl } from "./assign-control";
@@ -17,6 +17,7 @@ export type LeadRowData = {
   statusLabel: string;
   statusBadge: string;
   testDriveDone: boolean;
+  icropComplete: boolean;
   category: string | null;
   model: string | null;
   cac: string | null;
@@ -28,11 +29,13 @@ export type LeadRowData = {
   /** Received date, or the date the list is filtered on. */
   date: string;
   duplicate: boolean;
+  flagged: boolean;
 };
 
 export function LeadsTable({
-  rows, showCac, selectable, cacs, emptyTitle, emptyDescription, dateLabel = "Received",
+  groupDates, rows, showCac, selectable, cacs, emptyTitle, emptyDescription, dateLabel = "Received",
 }: {
+  groupDates?: boolean;
   rows: LeadRowData[];
   showCac: boolean;
   selectable: boolean;
@@ -87,9 +90,16 @@ export function LeadsTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((r) => (
+            {rows.map((r, index) => (
+              <Fragment key={r.id}>
+              {groupDates && (index === 0 || rows[index - 1].overdue !== r.overdue || rows[index - 1].dueToday !== r.dueToday) && (
+                <tr className="bg-slate-50">
+                  <th colSpan={7} className={`px-4 py-2 text-left text-xs font-semibold ${r.overdue ? "text-red-700" : "text-slate-700"}`}>
+                    {r.overdue ? "Overdue" : r.dueToday ? "Today" : "Upcoming"}
+                  </th>
+                </tr>
+              )}
               <tr
-                key={r.id}
                 onClick={() => router.push(`/leads/${r.id}`)}
                 className={`cursor-pointer hover:bg-slate-50 ${selected.has(r.id) ? "bg-brand-50/40" : ""}`}
               >
@@ -99,7 +109,7 @@ export function LeadsTable({
                   </td>
                 )}
                 <td className="px-4 py-3">
-                  <Link href={`/leads/${r.id}`} className="font-medium text-slate-900 hover:text-brand-600" onClick={(e) => e.stopPropagation()}>
+                  <Link prefetch={false} href={`/leads/${r.id}`} className="font-medium text-slate-900 hover:text-brand-600" onClick={(e) => e.stopPropagation()}>
                     {r.name}
                   </Link>
                   <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -115,8 +125,14 @@ export function LeadsTable({
                   <div className="flex items-center gap-1.5">
                     <Badge className={r.statusBadge}>{r.statusLabel}</Badge>
                     {r.category && <Badge className={CATEGORY_BADGE[r.category] ?? ""}>{r.category}</Badge>}
+                    {r.icropComplete && <Badge className="bg-sky-50 text-sky-800 ring-sky-200">i-CROP complete</Badge>}
                     {r.testDriveDone && <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-200">✓ TD</Badge>}
                   </div>
+                  {r.flagged && (
+                    <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700">
+                      <Flag size={14} /> Open flag
+                    </span>
+                  )}
                   {r.reason && <p className="mt-0.5 text-xs text-slate-500">{r.reason}</p>}
                 </td>
                 <td className="px-4 py-3 text-slate-600">{r.source}</td>
@@ -135,6 +151,7 @@ export function LeadsTable({
                 </td>
                 <td className="px-4 py-3 text-slate-600">{r.date}</td>
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>

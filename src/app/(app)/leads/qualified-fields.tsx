@@ -1,9 +1,10 @@
 "use client";
 
+import { categories, methods, nextMethods, sources, makers, labels } from "@/lib/icrop";
 import { useEffect, useState } from "react";
 import { ChoiceGroup, Field, Select } from "@/components/ui";
 import {
-  CUSTOMER_CATEGORIES, CUSTOMER_PROFILES, CUSTOMER_SUBCATEGORIES, FINANCE_OPTIONS, LEAD_CATEGORIES, OWNERSHIP_TYPES,
+  COLLECT_QUALIFIED_ADDRESS, CUSTOMER_CATEGORIES, CUSTOMER_PROFILES, CUSTOMER_SUBCATEGORIES, FINANCE_OPTIONS, LEAD_CATEGORIES, OWNERSHIP_TYPES,
   PURCHASE_PLANS, TEST_DRIVE_TYPES, TITLES, TRADE_IN_OPTIONS,
 } from "@/lib/lead-options";
 import type { QualifiedOptions } from "@/lib/lead-form-options";
@@ -11,6 +12,7 @@ import type { QualifiedOptions } from "@/lib/lead-form-options";
 export type QualifiedDefaults = Partial<Record<
   | "modelId" | "variantId" | "customerProfile" | "leadCategory" | "customerLocation" | "nearestRto" | "purchasePlan"
   | "finance" | "testDriveType" | "tradeIn" | "tradeInMake" | "tradeInModel" | "tradeInYear" | "tradeInKm"
+  | "icropMemo" | "icropCategory" | "icropSource" | "icropSubSource" | "icropContact" | "icropNext"
   | "tradeInOwnership" | "branchId" | "teamLeaderId"
   | "title" | "firstName" | "lastName" | "customerCategory" | "customerSubCategory1" | "organizationName"
   | "address1" | "address2" | "address3" | "geoStateId" | "geoDistrictId" | "geoCityId" | "geoLocationId",
@@ -53,6 +55,25 @@ export function QualifiedFields({
 }) {
   const [modelId, setModelId] = useState(defaults.modelId ?? "");
   const [variantId, setVariantId] = useState(defaults.variantId ?? "");
+  const [maker, setMaker] = useState(defaults.tradeInMake ?? "");
+  const [source, setSource] = useState(defaults.icropSource ?? "");
+  const models = makers[maker]?.choices ?? {};
+  const subs = sources[source]?.choices ?? {};
+  const select = (name: keyof QualifiedDefaults, label: string, options: Record<string, string>,
+    change?: (value: string) => void, parent?: string, initial = defaults[name]) => (
+    <Field name={name} label={label} error={errors[name]} required>
+      <select key={parent} id={name} name={name} className="input" required
+        disabled={!Object.keys(options).length} defaultValue={initial ?? ""}
+        onChange={e => change?.(e.target.value)}>
+        <option value="">Select {label.toLowerCase()}</option>
+        {Object.entries(options).map(([code, text]) => (
+          <option key={code} value={code}>
+            {Object.values(options).indexOf(text) !== Object.values(options).lastIndexOf(text) ? text + " (" + code + ")" : text}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
   const [tradeIn, setTradeIn] = useState(defaults.tradeIn ?? "");
   const [branchId, setBranchId] = useState(defaults.branchId ?? "");
   const [tlId, setTlId] = useState(defaults.teamLeaderId ?? "");
@@ -73,17 +94,17 @@ export function QualifiedFields({
   const [locations, setLocations] = useState<GeoOption[]>([]);
 
   useEffect(() => {
-    if (!geoStateId) { setDistricts([]); return; }
+    if (!COLLECT_QUALIFIED_ADDRESS || !geoStateId) { setDistricts([]); return; }
     fetch(`/api/geo/districts?stateId=${geoStateId}`).then((r) => r.json()).then(setDistricts).catch(() => setDistricts([]));
   }, [geoStateId]);
 
   useEffect(() => {
-    if (!geoDistrictId) { setCities([]); return; }
+    if (!COLLECT_QUALIFIED_ADDRESS || !geoDistrictId) { setCities([]); return; }
     fetch(`/api/geo/cities?districtId=${geoDistrictId}`).then((r) => r.json()).then(setCities).catch(() => setCities([]));
   }, [geoDistrictId]);
 
   useEffect(() => {
-    if (!geoCityId) { setLocations([]); return; }
+    if (!COLLECT_QUALIFIED_ADDRESS || !geoCityId) { setLocations([]); return; }
     fetch(`/api/geo/locations?cityId=${geoCityId}`).then((r) => r.json()).then(setLocations).catch(() => setLocations([]));
   }, [geoCityId]);
 
@@ -134,31 +155,35 @@ export function QualifiedFields({
             <input id="organizationName" name="organizationName" defaultValue={defaults.organizationName} className="input" />
           </Field>
         )}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Address line 1" name="address1" error={errors.address1} required>
-            <input id="address1" name="address1" defaultValue={defaults.address1} className="input" />
-          </Field>
-          <Field label="Address line 2" name="address2" error={errors.address2}>
-            <input id="address2" name="address2" defaultValue={defaults.address2} className="input" />
-          </Field>
-          <Field label="Address line 3" name="address3" error={errors.address3}>
-            <input id="address3" name="address3" defaultValue={defaults.address3} className="input" />
-          </Field>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-4">
-          <GeoSelect name="geoStateId" label="State" required error={errors.geoStateId} placeholder="Select…"
-            value={geoStateId} onChange={(v) => { setGeoStateId(v); setGeoDistrictId(""); setGeoCityId(""); setGeoLocationId(""); }}
-            options={options.states} />
-          <GeoSelect name="geoDistrictId" label="District" required error={errors.geoDistrictId}
-            value={geoDistrictId} onChange={(v) => { setGeoDistrictId(v); setGeoCityId(""); setGeoLocationId(""); }}
-            disabled={!geoStateId} placeholder={geoStateId ? "Select…" : "Select state first"} options={districts} />
-          <GeoSelect name="geoCityId" label="City / Town" required error={errors.geoCityId}
-            value={geoCityId} onChange={(v) => { setGeoCityId(v); setGeoLocationId(""); }}
-            disabled={!geoDistrictId} placeholder={geoDistrictId ? "Select…" : "Select district first"} options={cities} />
-          <GeoSelect name="geoLocationId" label="Location" required error={errors.geoLocationId}
-            value={geoLocationId} onChange={setGeoLocationId}
-            disabled={!geoCityId} placeholder={geoCityId ? "Select…" : "Select city first"} options={locations} />
-        </div>
+        {COLLECT_QUALIFIED_ADDRESS && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Address line 1" name="address1" error={errors.address1} required>
+                <input id="address1" name="address1" defaultValue={defaults.address1} className="input" />
+              </Field>
+              <Field label="Address line 2" name="address2" error={errors.address2}>
+                <input id="address2" name="address2" defaultValue={defaults.address2} className="input" />
+              </Field>
+              <Field label="Address line 3" name="address3" error={errors.address3}>
+                <input id="address3" name="address3" defaultValue={defaults.address3} className="input" />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-4">
+              <GeoSelect name="geoStateId" label="State" required error={errors.geoStateId} placeholder="Select…"
+                value={geoStateId} onChange={(v) => { setGeoStateId(v); setGeoDistrictId(""); setGeoCityId(""); setGeoLocationId(""); }}
+                options={options.states} />
+              <GeoSelect name="geoDistrictId" label="District" required error={errors.geoDistrictId}
+                value={geoDistrictId} onChange={(v) => { setGeoDistrictId(v); setGeoCityId(""); setGeoLocationId(""); }}
+                disabled={!geoStateId} placeholder={geoStateId ? "Select…" : "Select state first"} options={districts} />
+              <GeoSelect name="geoCityId" label="City / Town" required error={errors.geoCityId}
+                value={geoCityId} onChange={(v) => { setGeoCityId(v); setGeoLocationId(""); }}
+                disabled={!geoDistrictId} placeholder={geoDistrictId ? "Select…" : "Select district first"} options={cities} />
+              <GeoSelect name="geoLocationId" label="Location" required error={errors.geoLocationId}
+                value={geoLocationId} onChange={setGeoLocationId}
+                disabled={!geoCityId} placeholder={geoCityId ? "Select…" : "Select city first"} options={locations} />
+            </div>
+          </>
+        )}
       </Section>
 
       <Section title="Customer">
@@ -185,28 +210,44 @@ export function QualifiedFields({
         <Field label="Test drive type" name="testDriveType" error={errors.testDriveType} required>
           <ChoiceGroup name="testDriveType" options={TEST_DRIVE_TYPES} defaultValue={defaults.testDriveType} />
         </Field>
-        <Field label="Trade-in" name="tradeIn" error={errors.tradeIn} required>
-          <ChoiceGroup name="tradeIn" options={TRADE_IN_OPTIONS} value={tradeIn} onChange={setTradeIn} />
+      </Section>
+
+      <Section title="i-CROP">
+        <Field label="Demand Structure" name="tradeIn" error={errors.tradeIn} required>
+          <ChoiceGroup name="tradeIn" options={TRADE_IN_OPTIONS} value={tradeIn} onChange={value => {
+            setTradeIn(value);
+            setMaker("");
+          }} />
         </Field>
-        {tradeIn === "Yes" && (
+        {tradeIn === "Replacement" && (
           <div className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
-            <Field label="Make" name="tradeInMake" error={errors.tradeInMake} required>
-              <input id="tradeInMake" name="tradeInMake" defaultValue={defaults.tradeInMake} className="input" placeholder="e.g. Hyundai" />
+            {select("tradeInMake", "Maker", labels(makers), setMaker, undefined, maker)}
+            {select("tradeInModel", "Model", models, undefined, maker, maker === defaults.tradeInMake ? defaults.tradeInModel : "")}
+            {maker && !Object.keys(models).length && <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+              No models listed for this maker. Check the live i-CROP model list before continuing.
+            </p>}
+            <Field label="KM driven" name="tradeInKm" error={errors.tradeInKm} required>
+              <input id="tradeInKm" name="tradeInKm" type="number" min="0" max="2000000" defaultValue={defaults.tradeInKm} className="input" />
             </Field>
-            <Field label="Model" name="tradeInModel" error={errors.tradeInModel} required>
-              <input id="tradeInModel" name="tradeInModel" defaultValue={defaults.tradeInModel} className="input" placeholder="e.g. i20" />
-            </Field>
-            <Field label="Year of manufacture" name="tradeInYear" error={errors.tradeInYear} required>
-              <input id="tradeInYear" name="tradeInYear" type="number" inputMode="numeric" defaultValue={defaults.tradeInYear} className="input" placeholder="2018" />
-            </Field>
-            <Field label="Km driven" name="tradeInKm" error={errors.tradeInKm} required>
-              <input id="tradeInKm" name="tradeInKm" type="number" inputMode="numeric" defaultValue={defaults.tradeInKm} className="input" placeholder="45000" />
-            </Field>
-            <Field label="Ownership type" name="tradeInOwnership" error={errors.tradeInOwnership} required className="sm:col-span-2">
+            {select("tradeInYear", "Model Year", Object.fromEntries(Array.from({ length: Number(today.slice(0,4)) - 1997 },
+              (_, i) => [1998 + i, String(1998 + i)])))}
+            <Field label="Ownership type" name="tradeInOwnership" error={errors.tradeInOwnership} className="sm:col-span-2">
               <ChoiceGroup name="tradeInOwnership" options={OWNERSHIP_TYPES} defaultValue={defaults.tradeInOwnership} columns={4} />
             </Field>
           </div>
         )}
+        <Field label="Activity Memo" name="icropMemo" error={errors.icropMemo} required>
+          <textarea id="icropMemo" name="icropMemo" defaultValue={defaults.icropMemo} rows={3} className="input" required maxLength={1000} />
+        </Field>
+        {select("icropCategory", "Follow-up Category", categories)}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {select("icropSource", "Mode/Source", labels(sources), setSource)}
+          {select("icropSubSource", "Sub-source", subs, undefined, source,
+            Object.keys(subs).length === 1 ? Object.keys(subs)[0] : source === defaults.icropSource ? defaults.icropSubSource : "")}
+          {select("icropContact", "Contact Method", methods)}
+          <Field label="Status" name="icropStatus"><input className="input" id="icropStatus" readOnly value="Continue" /></Field>
+          {select("icropNext", "Next Activity", nextMethods)}
+        </div>
       </Section>
 
       {handOver && <Section title="Hand over to Team Leader">
@@ -217,10 +258,13 @@ export function QualifiedFields({
               options={options.branches.map((b) => ({ value: b.id, label: b.name }))} />
           </Field>
           <Field label="Team Leader" name="teamLeaderId" error={errors.teamLeaderId} required
-            hint={branchId && teamLeaders.length === 0 ? "No active Team Leaders in this branch." : "The Team Leader will pick a Sales Officer from their team."}>
+            hint={branchId && teamLeaders.length === 0 ? "No active Team Leaders in this branch." : "MTD counts leads qualified from the 1st of this month through today (IST)."}>
             <Select name="teamLeaderId" value={tlId} onChange={setTlId} disabled={!branchId || teamLeaders.length === 0}
               placeholder={branchId ? "Select…" : "Select branch first"}
-              options={teamLeaders.map((t) => ({ value: t.id, label: t.name }))} />
+              options={teamLeaders.map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${t.mtdLeads} ${t.mtdLeads === 1 ? "lead" : "leads"} MTD`,
+              }))} />
           </Field>
         </div>
       </Section>}

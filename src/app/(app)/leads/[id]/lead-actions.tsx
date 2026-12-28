@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { UsedCarButton } from "./used-car-button";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { ChoiceGroup, Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
 import { LOST_DETAIL_PROMPT, LOST_REASONS, PENDING_REASONS } from "@/lib/lead-options";
@@ -92,29 +92,30 @@ export function LeadActions({
 }: { leadId: number; leadName: string; options: QualifiedOptions; defaults: QualifiedDefaults; today: string; showQualified?: boolean }) {
   const [open, setOpen] = useState<Kind | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const router = useRouter();
   const done = (m?: string) => {
     setOpen(null);
     if (m) {
       setToast(m);
-      router.refresh();
     }
   };
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div className={`grid gap-2 @min-[60rem]:justify-self-end ${showQualified
+        ? "grid-cols-2 @min-[30rem]:grid-cols-4"
+        : "grid-cols-2 @min-[23rem]:grid-cols-3 @max-[23rem]:[&>button:last-child]:col-span-full"}`}>
         {showQualified && (
-          <button onClick={() => setOpen("qualified")} className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-emerald-700">
+          <button onClick={() => setOpen("qualified")} className="lead-action cursor-pointer bg-emerald-700 text-white hover:bg-emerald-800">
             <CheckCircle2 size={16} /> Qualified
           </button>
         )}
-        <button onClick={() => setOpen("pending")} className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-amber-600">
+        <button onClick={() => setOpen("pending")} className="lead-action cursor-pointer bg-amber-100 text-amber-900 hover:bg-amber-200">
           <Clock size={16} /> Pending
         </button>
-        <button onClick={() => setOpen("lost")} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-red-600 shadow-xs hover:bg-red-50">
+        <button onClick={() => setOpen("lost")} className="lead-action cursor-pointer border border-slate-300 bg-white text-red-700 hover:bg-red-50">
           <XCircle size={16} /> Lost
         </button>
+        <UsedCarButton />
       </div>
       {open === "qualified" && (
         <Drawer title="Mark as Qualified" subtitle={leadName} onClose={() => setOpen(null)} wide>

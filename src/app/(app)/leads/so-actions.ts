@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { enqueue } from "@/lib/icrop-jobs";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
@@ -10,6 +11,7 @@ import { fieldErrors } from "@/lib/validation";
 import type { FormState } from "@/components/ui";
 
 function revalidateLeads(id: number) {
+  revalidateTag("lead-counts");
   revalidatePath("/leads", "layout");
   revalidatePath("/dashboard");
   revalidatePath(`/leads/${id}`);
@@ -121,13 +123,10 @@ export async function toggleTestDrive(leadId: number): Promise<{ ok: boolean; me
   return { ok: true, message: done ? "Test drive marked done" : "Test drive unmarked" };
 }
 
-/**
- * Queues this lead for the local fill-customer.js automation script, which fills (but never
- * submits) this lead's Customer Detail fields into i-CROP's New Customer form.
- */
+/** Queue a lead for i-CROP processing. */
 export async function requestIcropPush(leadId: number): Promise<{ ok: boolean; message: string }> {
-  await assertSoCanAct(leadId);
-  await prisma.lead.update({ where: { id: leadId }, data: { icropPushRequestedAt: new Date(), icropFilledAt: null } });
+  const { user } = await assertSoCanAct(leadId);
+  const queued = await enqueue(leadId, user.id);
   revalidateLeads(leadId);
-  return { ok: true, message: "Queued for i-CROP — run the automation script to fill it in" };
+  return { ok: queued, message: queued ? "Queued for i-CROP" : "Already queued or processing in i-CROP" };
 }

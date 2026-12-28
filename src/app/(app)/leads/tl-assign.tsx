@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, UserRoundCheck } from "lucide-react";
 import { Toast } from "@/components/ui";
 import { assignSalesOfficer } from "./actions";
@@ -13,13 +12,11 @@ export function TlAssignSo({
   const [to, setTo] = useState(currentId ?? "");
   const [toast, setToast] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const router = useRouter();
 
   const submit = () =>
     start(async () => {
       const r = await assignSalesOfficer(leadId, to);
       setToast(r.message);
-      if (r.ok) router.refresh();
     });
 
   if (officers.length === 0) {

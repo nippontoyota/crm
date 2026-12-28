@@ -1,6 +1,6 @@
+import { countLeads } from "@/lib/lead-counts";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { prisma } from "@/lib/db";
 import { startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -16,9 +16,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const scope = leadScope(user);
     const open = { status: { in: ["PENDING", "QUALIFIED"] as ("PENDING" | "QUALIFIED")[] } };
     const [fresh, due, overdue] = await Promise.all([
-      prisma.lead.count({ where: { ...scope, status: "FRESH" } }),
-      prisma.lead.count({ where: { ...scope, ...open, nextFollowUpAt: { lt: startOfTomorrowIST() } } }),
-      prisma.lead.count({ where: { ...scope, ...open, nextFollowUpAt: { lt: startOfTodayIST() } } }),
+      countLeads({ ...scope, status: "FRESH" }),
+      countLeads({ ...scope, ...open, nextFollowUpAt: { lt: startOfTomorrowIST() } }),
+      countLeads({ ...scope, ...open, nextFollowUpAt: { lt: startOfTodayIST() } }),
     ]);
     counts = { fresh, due, overdue };
   }

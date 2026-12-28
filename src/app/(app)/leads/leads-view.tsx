@@ -1,21 +1,24 @@
-import Link from "next/link";
+import { cacFollowUps } from "@/lib/follow-up-tabs";
+import { countLeads } from "@/lib/lead-counts";
+import { pageSlices, salesOfficerGroups, teamLeadGroups } from "@/lib/team-lead-order";
+import { redirect } from "next/navigation";
 import type { LeadStatus, Prisma, SoStatus } from "@prisma/client";
-import { Search } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { dateRangeFrom, dateRangeWhere, formatDate, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import {
-  LEAD_CATEGORIES, LEAD_SOURCES, SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo,
+  SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo,
 } from "@/lib/lead-options";
 import { getActiveCacs } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
-import { LeadsTable, type LeadRowData } from "./leads-table";
+import type { LeadRowData } from "./leads-table";
 
-const PAGE_SIZE = 50;
+import { LeadsPanel } from "./leads-panel";
+import { PAGE_SIZE, listUrl } from "@/lib/lead-list";
 
 export type LeadsSearchParams = {
   q?: string; status?: string; source?: string; cac?: string; category?: string; page?: string; due?: string;
   /** Which list the CAC dashboard is showing. */
-  view?: string;
+  view?: string; period?: string;
   /** From/To days, for lists with a date filter (see dateRangeFrom). */
   from?: string; to?: string;
   /** Team Leader: leads CAC handed to me that I haven't passed to a Sales Officer yet. */
@@ -32,6 +35,7 @@ type Props = {
   params: LeadsSearchParams;
   orderBy: Prisma.LeadOrderByWithRelationInput[];
   showStatusFilter?: boolean;
+  followUpFilters?: { label: string; value: string; filter: Prisma.LeadWhereInput }[];
   tabs?: { label: string; value: string; count: number }[];
   /** Adds a From/To filter on this date, month to date by default. */
   dateFilter?: DateFilter;
@@ -42,13 +46,13 @@ type Props = {
 };
 
 /** Filterable, paginated list of leads, limited to what the user may see. */
-export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, dateFilter, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
+export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, followUpFilters, dateFilter, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
   const isAdmin = user.role === "ADMIN";
   // Sales Officers (and their Team Leaders / Sales Managers) see the sales stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
   const isSo = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"].includes(user.role);
   const isAgent = user.role === "MARKETING_AGENT";
   const statusLabels: Record<string, string> = isSo ? SO_STATUS_LABELS : STATUS_LABELS;
-  const page = Math.max(1, Number(params.page) || 1);
+  const page = /^[1-9]\d{0,7}$/.test(params.page ?? "") ? Number(params.page) : 1;
 
   const where: Prisma.LeadWhereInput = { AND: [leadScope(user), baseWhere] };
   const and = where.AND as Prisma.LeadWhereInput[];
@@ -73,25 +77,96 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   if (params.category) and.push({ leadCategory: params.category });
   if (isAdmin && params.cac) and.push(params.cac === "none" ? { cacId: null } : { cacId: params.cac });
 
-  const [total, leads, cacs] = await Promise.all([
-    prisma.lead.count({ where }),
+  // Keep free-text searches (including phone numbers) out of the shared cache.
+  const count = (filter: Prisma.LeadWhereInput) => params.q
+    ? prisma.lead.count({ where: filter })
+    : countLeads(filter);
+
+  // Count each date group within the same search and access scope, before selecting a tab.
+  const tabCounts = followUpFilters?.map(({ label, value, filter }) => {
+    const scoped = { AND: [...and, filter] };
+    return count(scoped).then(count => ({ label, value, count }));
+  });
+  const selected = followUpFilters?.findIndex(tab => tab.value === params.due) ?? -1;
+  if (followUpFilters && selected >= 0) and.push(followUpFilters[selected].filter);
+
+  const showFlags = ["CAC", "SALES_MANAGER"].includes(user.role);
+  const offset = (page - 1) * PAGE_SIZE;
+  const todayStart = startOfTodayIST();
+  const cac = user.role === "CAC" && path === "/dashboard" && params.view === "followups"
+    ? cacFollowUps(params.due, params.period) : null;
+  const scopedCount = (filter: Prisma.LeadWhereInput) => count({ AND: [where, filter] });
+  const totals = cac && {
+    qualified: scopedCount(cac.filters.qualified),
+    pending: scopedCount(cac.filters.pending),
+    overdue: scopedCount(cac.filters.overdue),
+    upcoming: scopedCount(cac.filters.upcoming),
+  };
+  const priority = cac ? cac.keys.map(key => ({ filter: cac.filters[key], order: orderBy }))
+    : user.role === "TEAM_LEADER" && path === "/leads"
+    ? teamLeadGroups(todayStart)
+    : user.role === "SALES_OFFICER" && params.view === "all"
+      ? salesOfficerGroups()
+      : null;
+  const groups = priority?.map(({ filter, order }) => ({ where: { AND: [where, filter] }, order }));
+  const counts = cac && totals ? Promise.all(cac.keys.map(key => totals[key])) : groups && Promise.all(groups.map(group => count(group.where)));
+  const fetchRows = (filter: Prisma.LeadWhereInput, skip: number, take: number, sort = orderBy) =>
     prisma.lead.findMany({
-      where,
-      orderBy,
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: { cac: { select: { name: true } }, salesOfficer: { select: { name: true } }, model: { select: { name: true } } },
-    }),
+      where: filter,
+      orderBy: sort,
+      skip,
+      take,
+      select: {
+        id: true, name: true, phone: true, source: true, status: true, soStatus: true,
+        testDriveDone: true, icropFilledAt: true, leadCategory: true, duplicateOfId: true,
+        pendingReason: true, lostReason: true, soReason: true, soDetail: true, orderId: true, dnNumber: true,
+        createdAt: true, soAssignedAt: true, bookedAt: true, retailedAt: true,
+        nextFollowUpAt: true, soNextFollowUpAt: true,
+        cac: { select: { name: true } },
+        salesOfficer: { select: { name: true } },
+        model: { select: { name: true } },
+        _count: showFlags && { select: { flags: { where: { closedAt: null, ...(user.role === "CAC" ? { openedById: user.id } : {}) } } } },
+      },
+    });
+
+  async function fetchPage() {
+    if (groups && counts) {
+      const slices = pageSlices(await counts, offset, PAGE_SIZE);
+      const parts = await Promise.all(slices.map(({ index, skip, take }) =>
+        fetchRows(groups[index].where, skip, take, groups[index].order)));
+      return parts.flat();
+    }
+    if (!isAdmin || path !== "/leads" || params.cac) return fetchRows(where, offset, PAGE_SIZE);
+
+    // Page across both groups while keeping newest-first order within each.
+    const unassigned = { ...where, cacId: null };
+    const first = await fetchRows(unassigned, offset, PAGE_SIZE);
+    if (first.length === PAGE_SIZE) return first;
+
+    const assignedOffset = offset && !first.length
+      ? Math.max(0, offset - await count(unassigned))
+      : 0;
+    const rest = await fetchRows({ ...where, cacId: { not: null } }, assignedOffset, PAGE_SIZE - first.length);
+    return first.concat(rest);
+  }
+
+  const [total, leads, cacs, visibleTabs, followCounts] = await Promise.all([
+    counts ? counts.then(values => values.reduce((sum, count) => sum + count, 0)) :
+    tabCounts && selected >= 0 ? tabCounts[selected].then(tab => tab.count) : count(where),
+    fetchPage(),
     isAdmin ? getActiveCacs() : Promise.resolve([]),
+    tabCounts ? Promise.all(tabCounts) : tabs,
+    totals && Promise.all([totals.qualified, totals.pending, totals.overdue, totals.upcoming]),
   ]);
 
-  const today = startOfTodayIST().getTime();
+  const today = todayStart.getTime();
   const tomorrow = startOfTomorrowIST().getTime();
+  const freshSales = user.role === "SALES_OFFICER" && params.view === "fresh";
   const rows: LeadRowData[] = leads.map((l) => {
     const followUpAt = isSo ? (l.soStatus === "LOST" ? null : l.soNextFollowUpAt) : l.nextFollowUpAt;
     const due = followUpAt?.getTime();
     const soStatus = l.soStatus ?? "FRESH";
-    const date = dateFilter ? l[dateFilter.field] : l.createdAt;
+    const date = freshSales ? l.soAssignedAt : dateFilter ? l[dateFilter.field] : l.createdAt;
     return {
       id: l.id,
       no: leadNo(l.id),
@@ -101,6 +176,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       statusLabel: isSo ? SO_STATUS_LABELS[soStatus] : STATUS_LABELS[l.status],
       statusBadge: isSo ? SO_STATUS_BADGE[soStatus] : STATUS_BADGE[l.status],
       testDriveDone: l.testDriveDone,
+      icropComplete: user.role === "SALES_OFFICER" && !!l.icropFilledAt,
       category: l.leadCategory,
       model: l.model?.name ?? null,
       cac: l.cac?.name ?? null,
@@ -113,118 +189,18 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       dueToday: due !== undefined && due >= today && due < tomorrow,
       date: date ? formatDate(date) : "—",
       duplicate: l.duplicateOfId !== null,
+      flagged: showFlags && l._count.flags > 0,
     };
   });
 
-  const qs = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams();
-    Object.entries({ ...params, ...patch }).forEach(([k, v]) => {
-      // Empty from/to means "all time", so it has to stay in the URL.
-      if (v || (v === "" && (k === "from" || k === "to"))) p.set(k, v);
-    });
-    const s = p.toString();
-    return s ? `${path}?${s}` : path;
-  };
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
+  if (page > pages) redirect(listUrl(path, params, { page: pages > 1 ? String(pages) : undefined }));
   return (
-    <div className={`card ${className}`}>
-      {tabs && (
-        <div className="flex gap-1 border-b border-slate-200 px-4 pt-3">
-          {tabs.map((t) => {
-            const active = (params.due ?? "") === t.value;
-            return (
-              <Link
-                key={t.value}
-                href={qs({ due: t.value || undefined, page: undefined })}
-                className={`-mb-px border-b-2 px-3 pb-2.5 text-sm font-medium ${active ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
-              >
-                {t.label}
-                <span className={`ml-2 rounded-full px-1.5 py-0.5 text-xs ${active ? "bg-brand-100" : "bg-slate-100"}`}>{t.count}</span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-      <form className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
-        {params.view && <input type="hidden" name="view" value={params.view} />}
-        {params.due && <input type="hidden" name="due" value={params.due} />}
-        <div className="relative min-w-56 flex-1">
-          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input name="q" defaultValue={params.q} placeholder="Search name, phone or lead no." className="input pl-9" />
-        </div>
-        {/* Marketing Agents only search; their KPI cards cover the rest. */}
-        {!isAgent && showStatusFilter && (
-          <select name="status" defaultValue={params.status ?? ""} className="input w-auto">
-            <option value="">All statuses</option>
-            {Object.entries(statusLabels).map(([v, l]) => (
-              <option key={v} value={v}>{l}</option>
-            ))}
-          </select>
-        )}
-        {!isAgent && (
-          <>
-            <select name="source" defaultValue={params.source ?? ""} className="input w-auto">
-              <option value="">All sources</option>
-              {LEAD_SOURCES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-            <select name="category" defaultValue={params.category ?? ""} className="input w-auto">
-              <option value="">Hot / Warm / Cold</option>
-              {LEAD_CATEGORIES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </>
-        )}
-        {range && (
-          // Keyed so the inputs follow the URL when a quick link changes the dates.
-          <div key={`${range.from}_${range.to}`} className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <label className="flex items-center gap-2">
-              From <input type="date" name="from" defaultValue={range.from} className="input w-auto" />
-            </label>
-            <label className="flex items-center gap-2">
-              To <input type="date" name="to" defaultValue={range.to} className="input w-auto" />
-            </label>
-          </div>
-        )}
-        {isAdmin && (
-          <select name="cac" defaultValue={params.cac ?? ""} className="input w-auto">
-            <option value="">All CAC</option>
-            <option value="none">Unassigned</option>
-            {cacs.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        )}
-        <button className="btn-secondary">Apply</button>
-        {range && (
-          <>
-            <Link href={qs({ from: undefined, to: undefined, page: undefined })} scroll={false} className="text-sm text-slate-500 hover:text-slate-800">MTD</Link>
-            <Link href={qs({ from: "", to: "", page: undefined })} scroll={false} className="text-sm text-slate-500 hover:text-slate-800">All time</Link>
-          </>
-        )}
-        {(params.q || params.status || params.source || params.category || params.cac) && (
-          <Link href={qs({ q: undefined, status: undefined, source: undefined, category: undefined, cac: undefined, page: undefined })} className="text-sm text-slate-500 hover:text-slate-800">
-            Clear
-          </Link>
-        )}
-      </form>
-
-      <LeadsTable rows={rows} showCac={isAdmin} selectable={isAdmin} cacs={cacs} emptyTitle={emptyTitle} emptyDescription={emptyDescription} dateLabel={dateFilter?.label} />
-
-      <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-        <span>
-          {total === 0 ? "0 leads" : `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} of ${total} leads`}
-        </span>
-        {pages > 1 && (
-          <div className="flex gap-2">
-            {page > 1 && <Link href={qs({ page: String(page - 1) })} className="btn-secondary px-3 py-1 text-xs">Previous</Link>}
-            {page < pages && <Link href={qs({ page: String(page + 1) })} className="btn-secondary px-3 py-1 text-xs">Next</Link>}
-          </div>
-        )}
-      </div>
-    </div>
+    <LeadsPanel cacCounts={followCounts ? {
+      qualified: followCounts[0], pending: followCounts[1], overdue: followCounts[2], upcoming: followCounts[3],
+    } : undefined}
+      params={cac ? { ...params, due: cac.tab, period: cac.mode } : params}
+      {...{ path, rows, total, page, statusLabels, showStatusFilter, range,
+      dateLabel: freshSales ? "Assigned on" : dateFilter?.label, isAdmin, isAgent, cacs, emptyTitle, emptyDescription, className, visibleTabs }} />
   );
 }

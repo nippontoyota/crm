@@ -18,8 +18,6 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
-      // Standalone Node/CommonJS tool, not part of the Next.js app.
-      "icrop-automation/**",
     ],
   },
 ];

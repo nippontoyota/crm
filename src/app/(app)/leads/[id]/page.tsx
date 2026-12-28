@@ -1,3 +1,6 @@
+import { FlagButton } from "../flag-button";
+import { FlagLog } from "../flag-log";
+import { categories, methods, nextMethods, sources, makers } from "@/lib/icrop";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, MessageCircle, Phone } from "lucide-react";
@@ -7,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { formatDate, formatDateTime, startOfTodayIST, todayIST } from "@/lib/dates";
 import { CATEGORY_BADGE, SO_STATUS_BADGE, SO_STATUS_LABELS, STATUS_BADGE, STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { getActiveCacs, getQualifiedOptions } from "@/lib/lead-form-options";
-import { leadScope } from "@/lib/leads";
+import { assignmentNames, getLeadDetail } from "@/lib/lead-detail";
 import { Badge } from "@/components/page-header";
 import { LeadActions } from "./lead-actions";
 import { SoLeadActions } from "./so-lead-actions";
@@ -42,7 +45,7 @@ function Cell({ label, value }: { label: string; value?: React.ReactNode }) {
 function Chip({ label, children }: { label: string; children?: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className="truncate text-sm font-medium text-slate-800">{children || <span className="font-normal text-slate-300">—</span>}</p>
     </div>
   );
@@ -57,22 +60,16 @@ export default async function LeadDetailPage({
   const id = Number(idParam);
   if (!Number.isInteger(id)) notFound();
 
-  const lead = await prisma.lead.findFirst({
-    where: { id, ...leadScope(user) },
-    include: {
-      cac: { select: { name: true } },
-      salesOfficer: { select: { name: true } },
-      teamLeader: { select: { name: true } },
-      branch: { select: { name: true } },
-      createdBy: { select: { name: true } },
-      upload: { select: { fileName: true } },
-      model: { select: { name: true } },
-      variant: { select: { name: true } },
-      activities: { orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } },
-    },
-  });
+  const canCloseFlag = user.role === "SALES_MANAGER";
+  const showFlags = canCloseFlag || user.role === "CAC";
+  const [lead, options, cacs] = await Promise.all([
+    getLeadDetail(id, user),
+    user.role === "CAC" || user.role === "ADMIN" ? getQualifiedOptions() : null,
+    user.role === "ADMIN" ? getActiveCacs() : [],
+  ]);
   if (!lead) notFound();
 
+  const latestJob = lead.icropLogs[0];
   const canAct = user.role === "ADMIN" || (user.role === "CAC" && lead.cacId === user.id);
   const isSo = user.role === "SALES_OFFICER";
   // Sales Officers and the people they report to see the lead through the sales stage.
@@ -90,19 +87,18 @@ export default async function LeadDetailPage({
     : soStatus === "LOST" ? `Lost: ${lead.soReason}${lead.soDetail ? ` — ${lead.soDetail}` : ""}`
     : soStatus === "FOLLOW_UP" ? `Follow-up: ${lead.soReason}`
     : null;
-  const assignedIds = lead.activities.filter((a) => a.type === "ASSIGNED" && a.reason).map((a) => a.reason!);
-  const [options, cacs, assignedUsers] = await Promise.all([
-    canAct ? getQualifiedOptions() : null,
-    user.role === "ADMIN" ? getActiveCacs() : [],
-    prisma.user.findMany({ where: { id: { in: assignedIds } }, select: { id: true, name: true } }),
-  ]);
-  const userNames = new Map(assignedUsers.map((u) => [u.id, u.name]));
   const overdue = followUpAt && followUpAt < startOfTodayIST();
   const qualifiedDefaults = Object.fromEntries(
     Object.entries({
       modelId: lead.modelId, variantId: lead.variantId, customerProfile: lead.customerProfile, leadCategory: lead.leadCategory,
       customerLocation: lead.customerLocation ?? lead.city, nearestRto: lead.nearestRto, purchasePlan: lead.purchasePlan,
-      finance: lead.finance, testDriveType: lead.testDriveType, tradeIn: lead.tradeIn, tradeInMake: lead.tradeInMake,
+      finance: lead.finance, testDriveType: lead.testDriveType, tradeIn: lead.tradeIn === "Yes" ? "Replacement" : lead.tradeIn, tradeInMake: lead.tradeInMake,
+      icropMemo: lead.icropMemo,
+      icropCategory: lead.icropCategory,
+      icropSource: lead.icropSource,
+      icropSubSource: lead.icropSubSource,
+      icropContact: lead.icropContact,
+      icropNext: lead.icropNext,
       tradeInModel: lead.tradeInModel, tradeInYear: lead.tradeInYear?.toString(), tradeInKm: lead.tradeInKm?.toString(),
       tradeInOwnership: lead.tradeInOwnership, branchId: lead.branchId, teamLeaderId: lead.teamLeaderId,
       title: lead.title, firstName: lead.firstName ?? lead.name.split(" ")[0],
@@ -114,21 +110,24 @@ export default async function LeadDetailPage({
   ) as Record<string, string>;
 
   const modelText = [lead.model?.name, lead.variant?.name].filter(Boolean).join(" · ");
+  const maker = makers[lead.tradeInMake ?? ""];
+  const source = sources[lead.icropSource ?? ""];
   const tradeInText =
     lead.tradeIn === "Yes"
-      ? `${lead.tradeInMake} ${lead.tradeInModel} ${lead.tradeInYear} · ${lead.tradeInKm?.toLocaleString("en-IN")} km · ${lead.tradeInOwnership}`
+      ? `Replacement · ${maker?.label ?? lead.tradeInMake} ${maker?.choices?.[lead.tradeInModel ?? ""] ?? lead.tradeInModel} ${lead.tradeInYear} · ${lead.tradeInKm?.toLocaleString("en-IN")} km${lead.tradeInOwnership ? " · " + lead.tradeInOwnership : ""}`
       : lead.tradeIn;
   const branchSo = [lead.branch?.name, lead.salesOfficer?.name].filter(Boolean).join(" · ");
   const branchTl = [lead.branch?.name, lead.teamLeader?.name].filter(Boolean).join(" · ");
 
   // Team Leader may hand over a lead that CAC qualified to them, provided it has no SO yet or they want to reassign.
   const isMyTlLead = user.role === "TEAM_LEADER" && lead.teamLeaderId === user.id;
-  const myOfficers = isMyTlLead
-    ? await prisma.user.findMany({
+  const [userNames, myOfficers] = await Promise.all([
+    assignmentNames(lead),
+    isMyTlLead ? prisma.user.findMany({
         where: { role: "SALES_OFFICER", isActive: true, teamLeaderId: user.id, branchId: lead.branchId ?? undefined },
         orderBy: { name: "asc" }, select: { id: true, name: true },
-      })
-    : [];
+      }) : [],
+  ]);
   const planFinance = [lead.purchasePlan, lead.finance].filter(Boolean).join(" · ");
 
   return (
@@ -143,12 +142,12 @@ export default async function LeadDetailPage({
         </div>
       )}
 
-      <div className="card mt-3 space-y-3 p-4">
+      <div className="card @container mt-3 space-y-4 p-4">
         {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid items-center gap-4 @min-[60rem]:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
-              {lead.name}
+              <span className="min-w-0 wrap-anywhere">{lead.name}</span>
               {!salesView && <Badge className={STATUS_BADGE[lead.status]}>{STATUS_LABELS[lead.status]}</Badge>}
               {soStatus && (
                 <Badge className={SO_STATUS_BADGE[soStatus]}>{salesView ? "" : "Sales: "}{SO_STATUS_LABELS[soStatus]}</Badge>
@@ -157,35 +156,52 @@ export default async function LeadDetailPage({
               {lead.leadCategory && <Badge className={CATEGORY_BADGE[lead.leadCategory] ?? ""}>{lead.leadCategory}</Badge>}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
-              <span className="text-slate-400">{leadNo(lead.id)}</span>
-              <a href={`tel:+91${lead.phone}`} className="inline-flex items-center gap-1 hover:text-brand-600"><Phone size={13} /> +91 {lead.phone}</a>
-              <a href={`https://wa.me/91${lead.phone}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-emerald-600"><MessageCircle size={13} /> WhatsApp</a>
+              <span className="tabular-nums text-slate-500">{leadNo(lead.id)}</span>
+              <a href={`tel:+91${lead.phone}`} className="inline-flex items-center gap-1 hover:text-brand-600"><Phone size={16} /> +91 {lead.phone}</a>
+              <a href={`https://wa.me/91${lead.phone}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-emerald-600"><MessageCircle size={16} /> WhatsApp</a>
               {(lead.customerLocation ?? lead.city) && <span>· {lead.customerLocation ?? lead.city}</span>}
               <span>· {lead.source}</span>
             </div>
           </div>
-          <div className="flex flex-col items-end gap-2">
-            {canAct && options && (
-              <LeadActions
-                leadId={lead.id}
-                leadName={`${leadNo(lead.id)} · ${lead.name}`}
-                options={options}
-                defaults={qualifiedDefaults}
-                today={todayIST()}
-                showQualified={lead.status !== "QUALIFIED"}
-              />
-            )}
-            {canActSo && (
+          {canAct && options && (
+            <LeadActions
+              leadId={lead.id}
+              leadName={`${leadNo(lead.id)} · ${lead.name}`}
+              options={options}
+              defaults={qualifiedDefaults}
+              today={todayIST()}
+              showQualified={lead.status !== "QUALIFIED"}
+            />
+          )}
+          {canActSo && (
+            <div className="col-span-full min-w-0">
               <SoLeadActions
+                showUsedCar={!canAct}
                 leadId={lead.id}
                 leadName={`${leadNo(lead.id)} · ${lead.name}`}
                 today={todayIST()}
                 testDriveDone={lead.testDriveDone}
-                icropStatus={lead.icropFilledAt ? "filled" : lead.icropPushRequestedAt ? "queued" : "none"}
+                icropStatus={latestJob?.status ?? "NONE"}
+                canRetry={!!latestJob?.startedAt && Date.now() - latestJob.startedAt.getTime() > 1800000}
               />
-            )}
-          </div>
+            </div>
+          )}
         </div>
+
+        {user.role === "CAC" && !lead._count?.flags && (
+          <FlagButton
+            leadId={lead.id}
+            subtitle={`${leadNo(lead.id)} · ${lead.name}`}
+            blockedReason={lead.status !== "QUALIFIED"
+              ? "Qualify this lead and assign it to a team with an active Sales Manager before flagging."
+              : !lead.teamLeaderId || !lead.branch?._count.users
+                ? "Assign this lead to a team with an active Sales Manager before flagging."
+                : undefined}
+          />
+        )}
+        {showFlags && lead.flags && lead.flags.length > 0 && (
+          <FlagLog flags={lead.flags} canClose={canCloseFlag} leadName={lead.name} />
+        )}
 
         {soOutcome && (
           <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-700">
@@ -214,7 +230,7 @@ export default async function LeadDetailPage({
         )}
 
         {/* Summary strip */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 @min-[44rem]:grid-cols-5 [&>:last-child]:col-span-full @min-[44rem]:[&>:last-child]:col-span-1">
           <Chip label="Next follow-up">
             {followUpAt && (
               <span className={overdue ? "text-red-600" : ""}>{formatDate(followUpAt)}{overdue ? " · overdue" : ""}</span>
@@ -246,7 +262,16 @@ export default async function LeadDetailPage({
               <Cell label="Nearest RTO" value={lead.nearestRto} />
               <Cell label="Test drive" value={lead.testDriveType} />
               <Cell label="Category" value={lead.leadCategory} />
-              <Cell label="Trade-in" value={tradeInText} />
+              <Cell label="Demand Structure" value={tradeInText} />
+              {lead.icropMemo && <>
+                <Cell label="Activity Memo" value={lead.icropMemo} />
+                <Cell label="Follow-up Category" value={categories[lead.icropCategory!]} />
+                <Cell label="Mode/Source" value={source?.label} />
+                <Cell label="Sub-source" value={source?.choices[lead.icropSubSource!]} />
+                <Cell label="Contact Method" value={methods[lead.icropContact!]} />
+                <Cell label="i-CROP Status" value="Continue" />
+                <Cell label="Next Activity" value={nextMethods[lead.icropNext!]} />
+              </>}
               <Cell label="Qualified on" value={lead.qualifiedAt && formatDateTime(lead.qualifiedAt)} />
               <Cell label="Last action" value={lead.lastActionAt && formatDateTime(lead.lastActionAt)} />
               <Cell label="Received" value={formatDateTime(lead.createdAt)} />
@@ -275,6 +300,37 @@ export default async function LeadDetailPage({
             )}
           </div>
         </Collapsible>
+
+        {latestJob && (
+          <section className="min-w-0">
+            <h2 className="mb-2 text-sm font-semibold">i-CROP automation log</h2>
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr>{["Status", "Queued", "Started", "Finished", "Reference / message"].map(label =>
+                    <th key={label} className="p-2 font-medium">{label}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {lead.icropLogs.map(job => (
+                    <tr key={job.id} className="border-t border-slate-100 align-top">
+                      <td className="p-2">
+                        <span className={job.status === "FAILED" ? "text-red-700" : job.status === "SUCCESS" ? "text-emerald-700" : "text-slate-700"}>
+                          {job.status}
+                        </span>
+                        <details><summary className="cursor-pointer text-slate-500">Job ID</summary>
+                          <code className="break-all">{job.id}</code>
+                        </details>
+                      </td>
+                      {[job.queuedAt, job.startedAt, job.finishedAt].map((date, index) =>
+                        <td key={index} className="p-2">{date ? formatDateTime(date) : "—"}</td>)}
+                      <td className="min-w-32 break-words p-2">{job.reference ?? "—"}{job.message && <p>{job.message}</p>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {/* History */}
         <div>

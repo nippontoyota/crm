@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
     }],
     { assignment: { mode: "round_robin" } },
   );
+  revalidateTag("lead-counts");
   await prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } });
 
   const lead = await prisma.lead.findUnique({ where: { id }, select: { duplicateOfId: true, cac: { select: { name: true } } } });

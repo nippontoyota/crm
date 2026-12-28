@@ -1,19 +1,21 @@
 "use server";
 
+import { TL_ASSIGNED } from "@/lib/tl-assignments";
 import ExcelJS from "exceljs";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { assertRole, getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
-import { LEAD_SOURCES, SO_LEAD_SOURCES, leadNo } from "@/lib/lead-options";
+import { COLLECT_QUALIFIED_ADDRESS, LEAD_SOURCES, SO_LEAD_SOURCES, leadNo } from "@/lib/lead-options";
 import { ContactSchema, LostSchema, PendingSchema, QualifiedSchema } from "@/lib/lead-schemas";
 import { createLeads, isValidPhone, nextCacsRoundRobin, normalizePhone, type Assignment, type NewLeadInput } from "@/lib/leads";
 import { fieldErrors, optionalString } from "@/lib/validation";
 import type { FormState } from "@/components/ui";
 
 function revalidateLeads(id?: number) {
+  revalidateTag("lead-counts");
   revalidatePath("/leads", "layout");
   revalidatePath("/dashboard");
   if (id) revalidatePath(`/leads/${id}`);
@@ -50,7 +52,7 @@ async function parseQualified(fd: FormData) {
     errors.teamLeaderId = "Select a Team Leader from this branch";
   if (Object.keys(errors).length) return { errors } as const;
 
-  const yes = d.tradeIn === "Yes";
+  const yes = d.tradeIn === "Replacement";
   return {
     tlName: tl!.name,
     remarks: d.remarks ?? null,
@@ -65,12 +67,18 @@ async function parseQualified(fd: FormData) {
       purchasePlan: d.purchasePlan,
       finance: d.finance,
       testDriveType: d.testDriveType,
-      tradeIn: d.tradeIn,
+      icropMemo: d.icropMemo,
+      icropCategory: d.icropCategory,
+      icropSource: d.icropSource,
+      icropSubSource: d.icropSubSource,
+      icropContact: d.icropContact,
+      icropNext: d.icropNext,
+      tradeIn: yes ? "Yes" : d.tradeIn, // Preserve the dashboard exchange flag.
       tradeInMake: yes ? d.tradeInMake! : null,
       tradeInModel: yes ? d.tradeInModel! : null,
       tradeInYear: yes ? Number(d.tradeInYear) : null,
       tradeInKm: yes ? Number(String(d.tradeInKm).replace(/,/g, "")) : null,
-      tradeInOwnership: yes ? d.tradeInOwnership! : null,
+      tradeInOwnership: yes ? d.tradeInOwnership ?? null : null,
       branchId: d.branchId,
       teamLeaderId: d.teamLeaderId,
       title: d.title ?? null,
@@ -79,13 +87,15 @@ async function parseQualified(fd: FormData) {
       customerCategory: d.customerCategory,
       customerSubCategory1: d.customerSubCategory1,
       organizationName: d.customerCategory === "Institutional" ? d.organizationName! : null,
-      address1: d.address1,
-      address2: d.address2 ?? null,
-      address3: d.address3 ?? null,
-      geoStateId: d.geoStateId,
-      geoDistrictId: d.geoDistrictId,
-      geoCityId: d.geoCityId,
-      geoLocationId: d.geoLocationId,
+      ...(COLLECT_QUALIFIED_ADDRESS ? {
+        address1: d.address1,
+        address2: d.address2 ?? null,
+        address3: d.address3 ?? null,
+        geoStateId: d.geoStateId,
+        geoDistrictId: d.geoDistrictId,
+        geoCityId: d.geoCityId,
+        geoLocationId: d.geoLocationId,
+      } : {}),
     },
   } as const;
 }
@@ -100,8 +110,8 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
 
   const now = new Date();
   // A new (or different) Team Leader clears any Sales Officer so the TL can pick again.
-  const tlHandOff =
-    lead.teamLeaderId !== q.data.teamLeaderId
+  const changedTL = lead.teamLeaderId !== q.data.teamLeaderId;
+  const tlHandOff = changedTL
       ? {
           salesOfficerId: null, soStatus: null, soAssignedAt: null, soReason: null, soDetail: null, soRemarks: null,
           soNextFollowUpAt: null, soLastActionAt: null,
@@ -124,7 +134,7 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
       },
     }),
     prisma.leadActivity.create({
-      data: { leadId, userId: user.id, type: "QUALIFIED", detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
+      data: { leadId, userId: user.id, type: "QUALIFIED", createdAt: now, reason: changedTL ? TL_ASSIGNED : null, detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     }),
   ]);
   revalidateLeads(leadId);
@@ -204,7 +214,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
       },
     });
     await prisma.leadActivity.create({
-      data: { leadId: id, userId: user.id, type: "QUALIFIED", detail: "Added by Sales Officer", remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
+      data: { leadId: id, userId: user.id, type: "QUALIFIED", createdAt: now, reason: TL_ASSIGNED, detail: "Added by Sales Officer", remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     });
     revalidateLeads();
     redirect(`/leads/${id}?created=1`);
@@ -223,7 +233,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
       extra: { ...q.data, status: "QUALIFIED", qualifiedAt: now, nextFollowUpAt: q.nextFollowUpAt, lastActionAt: now, lastRemarks: q.remarks },
     });
     await prisma.leadActivity.create({
-      data: { leadId: id, userId: user.id, type: "QUALIFIED", detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
+      data: { leadId: id, userId: user.id, type: "QUALIFIED", createdAt: now, reason: TL_ASSIGNED, detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     });
     revalidateLeads();
     redirect(`/leads/${id}?created=1`);

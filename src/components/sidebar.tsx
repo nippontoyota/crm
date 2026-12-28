@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, type LucideIcon,
+  LayoutDashboard, Flag, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import type { Role } from "@prisma/client";
@@ -42,7 +42,7 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
           items: [
             dashboard,
             { href: "/leads/fresh", label: "Fresh Leads", icon: Inbox, badge: counts.fresh },
-            { href: "/leads/follow-ups", label: "Today's Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
+            { href: "/leads/follow-ups", label: "Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
             { href: "/leads", label: "All Leads", icon: List, exact: true },
             { href: "/leads/new", label: "Add Lead", icon: Plus },
           ],
@@ -53,8 +53,11 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
     case "SALES_OFFICER":
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
     case "TEAM_LEADER":
-    case "SALES_MANAGER":
-      return [{ items: [dashboard, { href: "/leads", label: "Team Leads", icon: List, exact: true }] }];
+    case "SALES_MANAGER": {
+      const items: Item[] = [dashboard, { href: "/leads", label: "Team Leads", icon: List, exact: true }];
+      if (role === "SALES_MANAGER") items.push({ href: "/flags", label: "Flags", icon: Flag });
+      return [{ items }];
+    }
   }
 }
 

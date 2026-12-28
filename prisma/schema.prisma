@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -192,6 +193,13 @@ model Lead {
   tradeInYear      Int?
   tradeInKm        Int?
   tradeInOwnership String?
+  icropMemo        String?
+  icropCategory    String?
+  icropSource      String?
+  icropSubSource   String?
+  icropContact     String?
+  icropNext        String?
+
   qualifiedAt      DateTime?
 
   // Customer detail (collected to match i-CROP's Customer Detail form)
@@ -213,8 +221,7 @@ model Lead {
   geoLocationId         String?
   geoLocation           GeoLocation? @relation(fields: [geoLocationId], references: [id], onDelete: SetNull)
 
-  // i-CROP push: set when a Sales Officer asks the local automation script to fill this
-  // lead into i-CROP's New Customer form. Cleared/reset whenever pushed again.
+  // Queue timestamp and completion acknowledgement for i-CROP.
   icropPushRequestedAt DateTime?
   icropFilledAt        DateTime?
 
@@ -236,6 +243,8 @@ model Lead {
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   activities LeadActivity[]
+  icropLogs IcropLog[]
+  flags LeadFlag[]
 
   @@index([cacId, status])
   @@index([salesOfficerId, soStatus])
@@ -308,3 +317,39 @@ model LeadActivity {
   @@index([leadId, createdAt])
 }
 
+
+model IcropLog {
+  id          String    @id @default(uuid())
+  leadId      Int
+  lead        Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  requestedBy String?
+  activeLeadId Int? @unique
+  status      String    @default("QUEUED")
+  queuedAt    DateTime  @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  reference   String?
+  message     String?
+
+  @@index([leadId, queuedAt])
+  @@index([status, queuedAt])
+}
+
+model LeadFlag {
+  id           String    @id @default(uuid())
+  leadId       Int
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  // Cleared on resolution so each lead can have many historical flags.
+  openLeadId   Int?      @unique
+  openedById   String
+  openedByName String
+  openedAt     DateTime  @default(now())
+  remark       String
+  closedById   String?
+  closedByName String?
+  closedByRole Role?
+  closedAt     DateTime?
+  resolution   String?
+
+  @@index([leadId, openedAt])
+}
