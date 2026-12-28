@@ -152,6 +152,15 @@ model LeadFlag {
 }
 
 /// Owned by another project; declared so prisma leaves the table and its rows alone.
+model LeadNotification {
+  id            String   @id
+  recipientId   String
+  leadId        Int
+  matchedLeadId Int
+  createdAt     DateTime @default(now())
+}
+
+/// Owned by another project; declared so prisma leaves the table and its rows alone.
 model VariantColor {
   id        String   @id
   name      String
@@ -282,6 +291,15 @@ model Lead {
   icropMemo            String?
   icropNext            String?
   icropSource          String?
+  additionalSources    String[]
+  bookingCustomerName  String?
+  bookingAadhaarPhone  String?
+  bookingSecondPhone   String?
+  bookingAddress       String?
+  bookingAmount        Decimal?
+  bookingSecondVariantId String?
+  bookingColor1Id      String?
+  bookingColor2Id      String?
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
