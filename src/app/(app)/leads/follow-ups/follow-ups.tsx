@@ -1,4 +1,4 @@
-import { followUpTabs } from "@/lib/follow-up-tabs";
+import { adminFollowUpPeriods, adminFollowUpTabs, followUpTabs } from "@/lib/follow-up-tabs";
 import { LeadsView, type LeadsSearchParams } from "../leads-view";
 
 export function FollowUps({ user, params, embedded = false }: {
@@ -6,18 +6,25 @@ export function FollowUps({ user, params, embedded = false }: {
   params: LeadsSearchParams;
   embedded?: boolean;
 }) {
-  const tabs = followUpTabs();
+  const tabs = user.role === "ADMIN" ? adminFollowUpTabs() : followUpTabs();
+  const periods = user.role === "ADMIN" ? adminFollowUpPeriods() : undefined;
   const selected = tabs.find(tab => tab.value === params.due) ?? tabs[0];
   return (
     <LeadsView
       user={user}
       path={embedded ? "/dashboard" : "/leads/follow-ups"}
       className={embedded ? "" : "mt-6"}
-      baseWhere={{ status: { in: ["PENDING", "QUALIFIED"] }, nextFollowUpAt: { not: null } }}
+      baseWhere={user.role === "ADMIN" ? {
+        OR: [
+          { status: { in: ["PENDING", "QUALIFIED"] }, nextFollowUpAt: { not: null } },
+          { status: "LOST" },
+        ],
+      } : { status: { in: ["PENDING", "QUALIFIED"] }, nextFollowUpAt: { not: null } }}
       params={{ ...params, due: selected.value, status: undefined }}
       orderBy={[{ nextFollowUpAt: "asc" }, { id: "asc" }]}
       showStatusFilter={false}
       followUpFilters={embedded && user.role === "CAC" ? undefined : tabs}
+      followUpPeriods={periods}
       emptyTitle="No matching follow-ups"
       emptyDescription="Try another date group or clear the filters."
     />

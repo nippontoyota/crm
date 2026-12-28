@@ -80,7 +80,7 @@ export default async function UsersPage({
 
         <div className="overflow-x-auto">
           <table className="w-full whitespace-nowrap text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs font-medium text-slate-500">
               <tr>
                 <th className="px-4 py-3">User</th>
                 <th className="px-4 py-3">Role</th>

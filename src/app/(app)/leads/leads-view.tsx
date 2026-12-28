@@ -11,6 +11,7 @@ import {
 import { getActiveCacs } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
 import type { LeadRowData } from "./leads-table";
+import { LEAD_SOURCES, LEGACY_TELE_IN_SUB_SOURCES, TELE_IN_SUB_SOURCES, leadSourceLabel } from "@/lib/lead-options";
 
 import { LeadsPanel } from "./leads-panel";
 import { PAGE_SIZE, listUrl } from "@/lib/lead-list";
@@ -36,6 +37,7 @@ type Props = {
   orderBy: Prisma.LeadOrderByWithRelationInput[];
   showStatusFilter?: boolean;
   followUpFilters?: { label: string; value: string; filter: Prisma.LeadWhereInput }[];
+  followUpPeriods?: { label: string; value: string; filter: Prisma.LeadWhereInput }[];
   tabs?: { label: string; value: string; count: number }[];
   /** Adds a From/To filter on this date, month to date by default. */
   dateFilter?: DateFilter;
@@ -46,7 +48,7 @@ type Props = {
 };
 
 /** Filterable, paginated list of leads, limited to what the user may see. */
-export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, followUpFilters, dateFilter, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
+export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, followUpFilters, followUpPeriods, dateFilter, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
   const isAdmin = user.role === "ADMIN";
   // Sales Officers (and their Team Leaders / Sales Managers) see the sales stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
   const isSo = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"].includes(user.role);
@@ -73,7 +75,22 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   if (dateFilter && range) and.push({ [dateFilter.field]: dateRangeWhere(range) });
   if (params.toAssign && user.role === "TEAM_LEADER")
     and.push({ teamLeaderId: user.id, salesOfficerId: null });
-  if (params.source) and.push({ source: params.source });
+  if (params.source === "Tele-in") {
+    const legacyTeleInSources = LEAD_SOURCES.filter(source => LEGACY_TELE_IN_SUB_SOURCES[source.toLocaleLowerCase("en-US")]);
+    and.push({ OR: [
+      { source: "Tele-in" },
+      { source: { in: legacyTeleInSources } },
+      { additionalSources: { hasSome: TELE_IN_SUB_SOURCES.map(subSource => `Tele-in · ${subSource}`) } },
+    ] });
+  } else if (params.source?.startsWith("subsource:")) {
+    const subSource = params.source.slice("subsource:".length);
+    const legacySources = LEAD_SOURCES.filter(source => LEGACY_TELE_IN_SUB_SOURCES[source.toLocaleLowerCase("en-US")] === subSource);
+    and.push({ OR: [
+      { leadSubSource: subSource },
+      { additionalSources: { has: `Tele-in · ${subSource}` } },
+      ...(legacySources.length ? [{ source: { in: legacySources } }] : []),
+    ] });
+  } else if (params.source) and.push({ OR: [{ source: params.source }, { additionalSources: { has: params.source } }] });
   if (params.category) and.push({ leadCategory: params.category });
   if (isAdmin && params.cac) and.push(params.cac === "none" ? { cacId: null } : { cacId: params.cac });
 
@@ -81,6 +98,9 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   const count = (filter: Prisma.LeadWhereInput) => params.q
     ? prisma.lead.count({ where: filter })
     : countLeads(filter);
+
+  const selectedPeriods = followUpPeriods?.filter(({ value }) => (params.period ?? "").split(",").includes(value)) ?? [];
+  if (selectedPeriods.length) and.push({ OR: selectedPeriods.map(period => period.filter) });
 
   // Count each date group within the same search and access scope, before selecting a tab.
   const tabCounts = followUpFilters?.map(({ label, value, filter }) => {
@@ -93,23 +113,23 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
   const showFlags = ["CAC", "SALES_MANAGER"].includes(user.role);
   const offset = (page - 1) * PAGE_SIZE;
   const todayStart = startOfTodayIST();
-  const cac = user.role === "CAC" && path === "/dashboard" && params.view === "followups"
+  const structuredFollowUps = user.role === "CAC" && path === "/dashboard" && params.view === "followups"
     ? cacFollowUps(params.due, params.period) : null;
   const scopedCount = (filter: Prisma.LeadWhereInput) => count({ AND: [where, filter] });
-  const totals = cac && {
-    qualified: scopedCount(cac.filters.qualified),
-    pending: scopedCount(cac.filters.pending),
-    overdue: scopedCount(cac.filters.overdue),
-    upcoming: scopedCount(cac.filters.upcoming),
+  const totals = structuredFollowUps && {
+    qualified: scopedCount(structuredFollowUps.filters.qualified),
+    pending: scopedCount(structuredFollowUps.filters.pending),
+    overdue: scopedCount(structuredFollowUps.filters.overdue),
+    upcoming: scopedCount(structuredFollowUps.filters.upcoming),
   };
-  const priority = cac ? cac.keys.map(key => ({ filter: cac.filters[key], order: orderBy }))
+  const priority = structuredFollowUps ? structuredFollowUps.keys.map(key => ({ filter: structuredFollowUps.filters[key], order: orderBy }))
     : user.role === "TEAM_LEADER" && path === "/leads"
     ? teamLeadGroups(todayStart)
     : user.role === "SALES_OFFICER" && params.view === "all"
       ? salesOfficerGroups()
       : null;
   const groups = priority?.map(({ filter, order }) => ({ where: { AND: [where, filter] }, order }));
-  const counts = cac && totals ? Promise.all(cac.keys.map(key => totals[key])) : groups && Promise.all(groups.map(group => count(group.where)));
+  const counts = structuredFollowUps && totals ? Promise.all(structuredFollowUps.keys.map(key => totals[key])) : groups && Promise.all(groups.map(group => count(group.where)));
   const fetchRows = (filter: Prisma.LeadWhereInput, skip: number, take: number, sort = orderBy) =>
     prisma.lead.findMany({
       where: filter,
@@ -117,7 +137,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       skip,
       take,
       select: {
-        id: true, name: true, phone: true, source: true, status: true, soStatus: true,
+        id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, status: true, soStatus: true,
         testDriveDone: true, icropFilledAt: true, leadCategory: true, duplicateOfId: true,
         pendingReason: true, lostReason: true, soReason: true, soDetail: true, orderId: true, dnNumber: true,
         createdAt: true, soAssignedAt: true, bookedAt: true, retailedAt: true,
@@ -172,7 +192,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       no: leadNo(l.id),
       name: l.name,
       phone: l.phone,
-      source: l.source,
+      source: leadSourceLabel(l.source, l.leadSubSource, l.additionalSources),
       statusLabel: isSo ? SO_STATUS_LABELS[soStatus] : STATUS_LABELS[l.status],
       statusBadge: isSo ? SO_STATUS_BADGE[soStatus] : STATUS_BADGE[l.status],
       testDriveDone: l.testDriveDone,
@@ -199,8 +219,9 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
     <LeadsPanel cacCounts={followCounts ? {
       qualified: followCounts[0], pending: followCounts[1], overdue: followCounts[2], upcoming: followCounts[3],
     } : undefined}
-      params={cac ? { ...params, due: cac.tab, period: cac.mode } : params}
+      params={structuredFollowUps ? { ...params, due: structuredFollowUps.tab, period: structuredFollowUps.mode } : params}
       {...{ path, rows, total, page, statusLabels, showStatusFilter, range,
-      dateLabel: freshSales ? "Assigned on" : dateFilter?.label, isAdmin, isAgent, cacs, emptyTitle, emptyDescription, className, visibleTabs }} />
+      dateLabel: freshSales ? "Assigned on" : dateFilter?.label, isAdmin, isAgent, cacs, emptyTitle, emptyDescription, className, visibleTabs,
+      followUpPeriods: followUpPeriods?.map(({ value, label }) => ({ value, label })) }} />
   );
 }

@@ -1,12 +1,17 @@
 import { requireRole } from "@/lib/auth";
 import { todayIST } from "@/lib/dates";
 import { getActiveCacs, getQualifiedOptions } from "@/lib/lead-form-options";
+import { getLatestUploadSubSourceCounts } from "@/lib/lead-source-counts";
 import { PageHeader } from "@/components/page-header";
 import { AddLeadForm } from "./add-lead-form";
 
 export default async function NewLeadPage() {
   const user = await requireRole("ADMIN", "CAC", "MARKETING_AGENT");
-  const [options, cacs] = await Promise.all([getQualifiedOptions(), user.role === "ADMIN" ? getActiveCacs() : []]);
+  const [options, cacs, subSourceCounts] = await Promise.all([
+    getQualifiedOptions(),
+    user.role === "ADMIN" ? getActiveCacs() : [],
+    user.role === "ADMIN" || user.role === "CAC" ? getLatestUploadSubSourceCounts() : Promise.resolve({}),
+  ]);
 
   const description = {
     CAC: "Add a lead you have already spoken to. It is saved as Qualified and handed to the Sales Officer you choose.",
@@ -17,7 +22,7 @@ export default async function NewLeadPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader crumb="Leads" title="Add lead" description={description} />
-      <AddLeadForm role={user.role} options={options} cacs={cacs} today={todayIST()} />
+      <AddLeadForm role={user.role} options={options} cacs={cacs} subSourceCounts={subSourceCounts} today={todayIST()} />
     </div>
   );
 }

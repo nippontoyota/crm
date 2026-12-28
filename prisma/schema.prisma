@@ -68,6 +68,7 @@ model User {
   tlLeads        Lead[]         @relation("TlLeads")
   createdLeads   Lead[]         @relation("CreatedLeads")
   leadActivities LeadActivity[]
+  leadNotifications LeadNotification[] @relation("NotificationRecipient")
   uploads        LeadUpload[]
 }
 
@@ -144,6 +145,9 @@ model Lead {
   email        String?
   city         String?
   source       String
+  leadSubSource String?
+  /// Other source labels confirmed by accepting duplicate leads for this phone.
+  additionalSources String[] @default([])
   sourceRef    String?
   campaign     String?
   /// Event where a marketing agent collected the lead.
@@ -243,6 +247,8 @@ model Lead {
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   activities LeadActivity[]
+  notifications LeadNotification[] @relation("NotificationNewLead")
+  matchedNotifications LeadNotification[] @relation("NotificationMatchedLead")
   icropLogs IcropLog[]
   flags LeadFlag[]
 
@@ -315,6 +321,20 @@ model LeadActivity {
   createdAt      DateTime  @default(now())
 
   @@index([leadId, createdAt])
+}
+
+model LeadNotification {
+  id            String   @id @default(cuid())
+  recipientId   String
+  recipient     User     @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  leadId        Int
+  lead          Lead     @relation("NotificationNewLead", fields: [leadId], references: [id], onDelete: Cascade)
+  matchedLeadId Int
+  matchedLead   Lead     @relation("NotificationMatchedLead", fields: [matchedLeadId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+
+  @@unique([recipientId, leadId, matchedLeadId])
+  @@index([recipientId, createdAt])
 }
 
 

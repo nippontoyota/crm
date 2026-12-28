@@ -1,4 +1,5 @@
 import { countLeads } from "@/lib/lead-counts";
+import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
@@ -11,7 +12,7 @@ import { UserMenu } from "@/components/user-menu";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
 
-  let counts = { fresh: 0, due: 0, overdue: 0 };
+  let counts = { fresh: 0, due: 0, overdue: 0, notifications: 0 };
   if (user.role === "ADMIN") {
     const scope = leadScope(user);
     const open = { status: { in: ["PENDING", "QUALIFIED"] as ("PENDING" | "QUALIFIED")[] } };
@@ -20,11 +21,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       countLeads({ ...scope, ...open, nextFollowUpAt: { lt: startOfTomorrowIST() } }),
       countLeads({ ...scope, ...open, nextFollowUpAt: { lt: startOfTodayIST() } }),
     ]);
-    counts = { fresh, due, overdue };
+    counts = { fresh, due, overdue, notifications: 0 };
   }
 
-  // CAC and Sales Officers work entirely from the dashboard (quick actions switch the list), so no side navigation.
-  const showNav = user.role !== "CAC" && user.role !== "SALES_OFFICER";
+  if (user.role === "CAC") {
+    counts.notifications = await prisma.leadNotification.count({ where: { recipientId: user.id } });
+  }
+
+  // Sales Officers work from their dashboard; CACs also get a notification entry in the sidebar.
+  const showNav = user.role !== "SALES_OFFICER";
 
   return (
     <div className="min-h-screen">
@@ -38,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {showNav && <div className="hidden md:block" />}
           <UserMenu name={user.name} email={user.email} roleLabel={ROLE_LABELS[user.role]} />
         </header>
-        <main className="mx-auto max-w-7xl p-4 sm:p-6">{children}</main>
+        <main className="mx-auto max-w-[1600px] p-4 sm:p-6">{children}</main>
       </div>
       {showNav && <MobileNav role={user.role} counts={counts} />}
     </div>
