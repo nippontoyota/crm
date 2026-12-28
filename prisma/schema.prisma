@@ -115,8 +115,8 @@ model Variant {
   leads           Lead[]
   colors          VariantColor[]
 
-  @@unique([modelId, name])
   @@unique([modelId, code])
+  @@index([modelId, name])
 }
 
 /// Owned by another project; declared so prisma leaves the table and its rows alone.
