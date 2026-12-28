@@ -8,9 +8,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { assertRole, getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
-import { COLLECT_QUALIFIED_ADDRESS, LEAD_SOURCES, SO_LEAD_SOURCES, leadNo } from "@/lib/lead-options";
+import { COLLECT_QUALIFIED_ADDRESS, LEAD_SOURCES, LEGACY_TELE_IN_SUB_SOURCES, MANUAL_LEAD_SOURCES, SO_LEAD_SOURCES, TELE_IN_SUB_SOURCES, leadNo, leadSourceLabel } from "@/lib/lead-options";
 import { ContactSchema, LostSchema, PendingSchema, QualifiedSchema } from "@/lib/lead-schemas";
-import { createLeads, isValidPhone, nextCacsRoundRobin, normalizePhone, type Assignment, type NewLeadInput } from "@/lib/leads";
+import { createLeads, getAssignedCacIds, isValidPhone, nextCacsRoundRobin, normalizePhone, sourceAssignmentKey, type Assignment, type NewLeadInput } from "@/lib/leads";
 import { fieldErrors, optionalString } from "@/lib/validation";
 import type { FormState } from "@/components/ui";
 
@@ -191,6 +191,12 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
   const errors: Record<string, string> = contact.success ? {} : fieldErrors(contact.error);
   const phone = normalizePhone(fd.get("phone"));
   if (!errors.phone && !isValidPhone(phone)) errors.phone = "Enter a valid 10-digit mobile number";
+  const leadSubSource = String(fd.get("leadSubSource") ?? "");
+  if (contact.success && (user.role === "ADMIN" || user.role === "CAC")) {
+    if (!(MANUAL_LEAD_SOURCES as readonly string[]).includes(contact.data.source)) errors.source = "Select a lead source";
+    if (contact.data.source === "Tele-in" && !(TELE_IN_SUB_SOURCES as readonly string[]).includes(leadSubSource))
+      errors.leadSubSource = "Select a sub-source";
+  }
 
   // Sales Officer: their own lead (walk-in, cold call, service reference), qualified and kept with them.
   if (user.role === "SALES_OFFICER") {
@@ -205,7 +211,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     if (Object.keys(errors).length || !contact.success || "errors" in q) return { fieldErrors: errors };
 
     const now = new Date();
-    const [id] = await createLeads([{ ...contact.data, phone }], {
+    const [id] = await createLeads([{ ...contact.data, phone, leadSubSource: contact.data.source === "Tele-in" ? leadSubSource : null }], {
       assignment: { mode: "none" },
       createdById: user.id,
       extra: {
@@ -255,7 +261,7 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
 
   const source = isAgent ? "Marketing Agent" : contact.data.source;
   const [id] = await createLeads(
-    [{ ...contact.data, source, phone, modelId: modelId ?? null, eventName: isAgent ? eventName : null }],
+    [{ ...contact.data, source, phone, leadSubSource: !isAgent && source === "Tele-in" ? leadSubSource : null, modelId: modelId ?? null, eventName: isAgent ? eventName : null }],
     { assignment, createdById: user.id },
   );
   revalidateLeads();
@@ -334,50 +340,92 @@ const HEADER_ALIASES: Record<string, keyof NewLeadInput | "model"> = {
   email: "email", "email id": "email",
   city: "city", location: "city",
   source: "source", "lead source": "source",
+  "sub-source": "leadSubSource", "sub source": "leadSubSource", subsource: "leadSubSource", "lead sub source": "leadSubSource", "lead sub-source": "leadSubSource",
   model: "model", "car model": "model", "interested model": "model",
   campaign: "campaign",
   remarks: "enquiryNote", remark: "enquiryNote", notes: "enquiryNote", note: "enquiryNote", comments: "enquiryNote", message: "enquiryNote",
 };
 
+type ParsedUploadRow = {
+  row: number;
+  input: NewLeadInput;
+  modelName: string | null;
+  sourceAdjustedFrom?: string;
+  sourceAdjustedSubSourceFrom?: string | null;
+  existingLeadId?: number;
+  receivedAt?: string;
+  duplicateMatch?: UploadDuplicateMatch;
+};
+
+export type UploadDuplicateMatch = {
+  kind: "lead" | "upload_row";
+  key: string;
+  row: number;
+  leadNo?: string;
+  name: string;
+  phone: string;
+  source: string;
+  leadSubSource?: string | null;
+  additionalSources?: string[];
+  existingLeadOutcome?: "LOST" | "RETAILED";
+  existingLeadNo?: string;
+  city?: string | null;
+  modelName?: string | null;
+  createdAt?: string;
+  cacName?: string | null;
+  branchName?: string | null;
+  salesOfficerName?: string | null;
+};
+
+type ParsedUpload = {
+  fileName: string;
+  totalRows: number;
+  rows: ParsedUploadRow[];
+  failed: { row: number; reason: string }[];
+  existingUnassignedCount: number;
+};
+
+export type UploadPreviewResult = {
+  ok?: boolean;
+  error?: string;
+  previewToken: string;
+  fileName?: string;
+  totalRows?: number;
+  rows?: ParsedUploadRow[];
+  failed?: { row: number; reason: string }[];
+  existingUnassignedCount?: number;
+};
+
 export type UploadResult = {
   ok?: boolean;
   error?: string;
+  previewToken: string;
+  fileName?: string;
   totalRows?: number;
   created?: number;
   duplicates?: number;
   failed?: { row: number; reason: string }[];
   unassigned?: boolean;
+  sourceAdjusted?: number;
+  assignedExisting?: number;
+  duplicateAccepted?: number;
+  duplicateRejected?: number;
+  needsReview?: boolean;
 };
 
-export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Promise<UploadResult> {
-  const admin = await assertRole("ADMIN");
-  const file = fd.get("file");
-  const mode = String(fd.get("mode") ?? "round_robin");
-  const cacId = String(fd.get("cacId") ?? "");
-
-  if (!(file instanceof File) || file.size === 0) return { error: "Choose an Excel file (.xlsx) to upload" };
-  if (!file.name.toLowerCase().endsWith(".xlsx")) return { error: "Only .xlsx files are supported. In Excel use Save As → Excel Workbook." };
-  if (file.size > 10 * 1024 * 1024) return { error: "File is larger than 10 MB" };
-
-  let assignment: Assignment;
-  if (mode === "round_robin") {
-    const count = await prisma.user.count({ where: { role: "CAC", isActive: true } });
-    if (count === 0) return { error: "There are no active CAC users to share leads with. Add CAC users first, or choose “Leave unassigned”." };
-    assignment = { mode: "round_robin" };
-  } else if (mode === "cac") {
-    const cac = await prisma.user.findFirst({ where: { id: cacId, role: "CAC", isActive: true } });
-    if (!cac) return { error: "Select the CAC to give these leads to" };
-    assignment = { mode: "cac", cacId };
-  } else assignment = { mode: "none" };
+async function parseUploadFile(fileValue: FormDataEntryValue | null, includeUnassigned = false): Promise<{ parsed: ParsedUpload } | { error: string }> {
+  if (!(fileValue instanceof File) || fileValue.size === 0) return { error: "Choose an Excel file (.xlsx) to upload" };
+  if (!fileValue.name.toLowerCase().endsWith(".xlsx")) return { error: "Only .xlsx files are supported. In Excel use Save As → Excel Workbook." };
+  if (fileValue.size > 10 * 1024 * 1024) return { error: "File is larger than 10 MB" };
 
   const wb = new ExcelJS.Workbook();
   try {
-    await wb.xlsx.load((await file.arrayBuffer()) as unknown as ExcelJS.Buffer);
+    await wb.xlsx.load((await fileValue.arrayBuffer()) as unknown as ExcelJS.Buffer);
   } catch {
     return { error: "Couldn't read this file. Make sure it is a valid .xlsx Excel file." };
   }
   const ws = wb.worksheets[0];
-  if (!ws || ws.rowCount < 2) return { error: "The first sheet has no data rows" };
+  if (!ws || (ws.rowCount < 2 && !includeUnassigned)) return { error: "The first sheet has no data rows" };
 
   const columns = new Map<number, keyof NewLeadInput | "model">();
   ws.getRow(1).eachCell((cell, col) => {
@@ -389,43 +437,311 @@ export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Pr
     return { error: "The first row must have column headings, including “Name” and “Phone”. Download the template to see the format." };
 
   const models = await prisma.carModel.findMany({ select: { id: true, name: true } });
-  const modelByName = new Map(models.map((m) => [m.name.toLowerCase(), m.id]));
-  const sourceByName = new Map(LEAD_SOURCES.map((s) => [s.toLowerCase(), s]));
-
-  const inputs: NewLeadInput[] = [];
+  const modelByName = new Map(models.map((model) => [model.name.toLowerCase(), model]));
+  const sourceByName = new Map(LEAD_SOURCES.map((source) => [source.toLowerCase(), source]));
+  const subSourceByName = new Map(TELE_IN_SUB_SOURCES.map(source => [source.toLowerCase(), source]));
+  const rows: ParsedUploadRow[] = [];
   const failed: { row: number; reason: string }[] = [];
   let totalRows = 0;
+
   ws.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const v: Record<string, string> = {};
-    columns.forEach((key, col) => (v[key] = row.getCell(col).text.trim()));
-    if (Object.values(v).every((x) => !x)) return; // blank row
+    const values: Record<string, string> = {};
+    columns.forEach((key, col) => (values[key] = row.getCell(col).text.trim()));
+    if (Object.values(values).every(value => !value)) return;
     totalRows++;
     if (totalRows > 5000) return;
-    const phone = normalizePhone(v.phone);
-    if (!v.name) return void failed.push({ row: rowNumber, reason: "Name is empty" });
-    if (!v.phone) return void failed.push({ row: rowNumber, reason: "Phone is empty" });
-    if (!isValidPhone(phone)) return void failed.push({ row: rowNumber, reason: `Invalid phone “${v.phone}”` });
-    inputs.push({
-      name: v.name.slice(0, 80),
-      phone,
-      email: v.email || null,
-      city: v.city || null,
-      source: sourceByName.get((v.source ?? "").toLowerCase()) ?? "Excel Upload",
-      campaign: v.campaign || null,
-      enquiryNote: v.enquiryNote || null,
-      modelId: v.model ? modelByName.get(v.model.toLowerCase()) ?? null : null,
+    const phone = normalizePhone(values.phone);
+    if (!values.name) return void failed.push({ row: rowNumber, reason: "Name is empty" });
+    if (!values.phone) return void failed.push({ row: rowNumber, reason: "Phone is empty" });
+    if (!isValidPhone(phone)) return void failed.push({ row: rowNumber, reason: `Invalid phone “${values.phone}”` });
+    const rawSource = (values.source ?? "").toLowerCase();
+    const inferredSubSource = subSourceByName.get(rawSource) ?? LEGACY_TELE_IN_SUB_SOURCES[rawSource];
+    const leadSubSource = inferredSubSource ?? subSourceByName.get((values.leadSubSource ?? "").toLowerCase()) ?? null;
+    const explicitSource = sourceByName.get(rawSource);
+    const source = inferredSubSource || leadSubSource
+      ? "Tele-in"
+      : explicitSource ?? (!mapped.has("source") ? "Tele-in" : "Excel Upload");
+    if (source === "Tele-in" && !leadSubSource)
+      return void failed.push({ row: rowNumber, reason: "Choose a Sub-source for Tele-in leads" });
+    const model = values.model ? modelByName.get(values.model.toLowerCase()) : undefined;
+    rows.push({
+      row: rowNumber,
+      modelName: values.model || null,
+      input: {
+        name: values.name.slice(0, 80),
+        phone,
+        email: values.email || null,
+        city: values.city || null,
+        source,
+        leadSubSource: source === "Tele-in" ? leadSubSource : null,
+        campaign: values.campaign || null,
+        enquiryNote: values.enquiryNote || null,
+        modelId: model?.id ?? null,
+      },
     });
   });
   if (totalRows > 5000) return { error: "A single upload can have at most 5,000 rows. Split the file and upload in parts." };
-  if (inputs.length === 0) return { ok: true, totalRows, created: 0, duplicates: 0, failed };
+  if (rows.length) {
+    const existing = await prisma.lead.findMany({
+      where: { phone: { in: [...new Set(rows.map(row => row.input.phone))] } },
+      select: {
+        id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, city: true, createdAt: true,
+        status: true, soStatus: true,
+        model: { select: { name: true } },
+        cac: { select: { name: true } },
+        branch: { select: { name: true } },
+        salesOfficer: { select: { name: true } },
+      },
+      orderBy: { id: "desc" },
+    });
+    const existingByPhone = new Map<string, (typeof existing)[number]>();
+    for (const lead of existing) if (!existingByPhone.has(lead.phone)) existingByPhone.set(lead.phone, lead);
+    const previousUploadRowByPhone = new Map<string, ParsedUploadRow>();
+    const primarySourceByPhone = new Map<string, { source: string; leadSubSource: string | null }>();
+    const allSourcesByPhone = new Map<string, Set<string>>();
+    for (const lead of existingByPhone.values()) {
+      const primarySource = leadSourceLabel(lead.source, lead.leadSubSource);
+      primarySourceByPhone.set(lead.phone, { source: lead.source, leadSubSource: lead.leadSubSource });
+      allSourcesByPhone.set(lead.phone, new Set([primarySource, ...lead.additionalSources]));
+    }
+    const priorOutcome = (lead: (typeof existing)[number] | undefined): "LOST" | "RETAILED" | undefined => {
+      if (!lead) return undefined;
+      if (lead.soStatus === "RETAILED") return "RETAILED";
+      if (lead.status === "LOST" || lead.soStatus === "LOST") return "LOST";
+      return undefined;
+    };
+    for (const row of rows) {
+      const previousUploadRow = previousUploadRowByPhone.get(row.input.phone);
+      const existingLead = existingByPhone.get(row.input.phone);
+      if (previousUploadRow) {
+        row.duplicateMatch = {
+          kind: "upload_row", key: `upload:${previousUploadRow.row}`, row: previousUploadRow.row, name: previousUploadRow.input.name,
+          phone: previousUploadRow.input.phone, source: previousUploadRow.input.source,
+          leadSubSource: previousUploadRow.input.leadSubSource, city: previousUploadRow.input.city,
+          modelName: previousUploadRow.modelName, additionalSources: previousUploadRow.input.additionalSources,
+          existingLeadOutcome: priorOutcome(existingLead) ?? previousUploadRow.duplicateMatch?.existingLeadOutcome,
+          existingLeadNo: existingLead ? leadNo(existingLead.id) : previousUploadRow.duplicateMatch?.existingLeadNo,
+        };
+      } else if (existingLead) {
+        row.duplicateMatch = {
+          kind: "lead", key: `lead:${existingLead.id}`, row: row.row, leadNo: leadNo(existingLead.id), name: existingLead.name,
+          phone: existingLead.phone, source: existingLead.source, leadSubSource: existingLead.leadSubSource,
+          city: existingLead.city, modelName: existingLead.model?.name ?? null,
+          additionalSources: existingLead.additionalSources,
+          existingLeadOutcome: priorOutcome(existingLead), existingLeadNo: leadNo(existingLead.id),
+          createdAt: existingLead.createdAt.toISOString(), cacName: existingLead.cac?.name ?? null,
+          branchName: existingLead.branch?.name ?? null, salesOfficerName: existingLead.salesOfficer?.name ?? null,
+        };
+      }
+      const uploadedSourceLabel = leadSourceLabel(row.input.source, row.input.leadSubSource);
+      let primarySource = primarySourceByPhone.get(row.input.phone);
+      if (!primarySource) {
+        primarySource = { source: row.input.source, leadSubSource: row.input.leadSubSource ?? null };
+        primarySourceByPhone.set(row.input.phone, primarySource);
+      }
+      const primarySourceLabel = leadSourceLabel(primarySource.source, primarySource.leadSubSource);
+      const allSources = allSourcesByPhone.get(row.input.phone) ?? new Set([primarySourceLabel]);
+      allSources.add(uploadedSourceLabel);
+      if (uploadedSourceLabel.toLocaleUpperCase("en-US") !== primarySourceLabel.toLocaleUpperCase("en-US")) {
+        row.sourceAdjustedFrom = row.input.source;
+        row.sourceAdjustedSubSourceFrom = row.input.leadSubSource;
+      }
+      row.input.source = primarySource.source;
+      row.input.leadSubSource = primarySource.leadSubSource;
+      row.input.additionalSources = [...allSources].filter(source => source.toLocaleUpperCase("en-US") !== primarySourceLabel.toLocaleUpperCase("en-US"));
+      allSourcesByPhone.set(row.input.phone, allSources);
+      previousUploadRowByPhone.set(row.input.phone, row);
+    }
+  }
+  let existingUnassignedCount = 0;
+  if (includeUnassigned) {
+    const existingRows = await prisma.lead.findMany({
+      where: { cacId: null },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        id: true, name: true, phone: true, email: true, city: true, source: true, leadSubSource: true, additionalSources: true,
+        campaign: true, enquiryNote: true, createdAt: true, model: { select: { id: true, name: true } },
+      },
+    });
+    existingUnassignedCount = existingRows.length;
+    rows.unshift(...existingRows.map(lead => ({
+      row: -lead.id,
+      existingLeadId: lead.id,
+      receivedAt: lead.createdAt.toISOString(),
+      modelName: lead.model?.name ?? null,
+      input: {
+        name: lead.name, phone: lead.phone, email: lead.email, city: lead.city, source: lead.source,
+        leadSubSource: lead.leadSubSource, additionalSources: lead.additionalSources,
+        campaign: lead.campaign, enquiryNote: lead.enquiryNote, modelId: lead.model?.id ?? null,
+      },
+    })));
+  }
+  return { parsed: { fileName: fileValue.name, totalRows, rows, failed, existingUnassignedCount } };
+}
 
-  const upload = await prisma.leadUpload.create({
-    data: { fileName: file.name, mode, totalRows, created: inputs.length, failed: failed.length, uploadedById: admin.id },
+export async function previewUploadLeads(_: UploadPreviewResult | undefined, fd: FormData): Promise<UploadPreviewResult> {
+  await assertRole("ADMIN");
+  const previewToken = String(fd.get("previewToken") ?? "");
+  const includeUnassigned = String(fd.get("includeUnassigned") ?? "") === "true";
+  const result = await parseUploadFile(fd.get("file"), includeUnassigned);
+  if ("error" in result) return { error: result.error, previewToken };
+  return { ok: true, previewToken, ...result.parsed };
+}
+
+export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Promise<UploadResult> {
+  const admin = await assertRole("ADMIN");
+  const previewToken = String(fd.get("previewToken") ?? "");
+  const includeUnassigned = String(fd.get("includeUnassigned") ?? "") === "true";
+  const result = await parseUploadFile(fd.get("file"), includeUnassigned);
+  if ("error" in result) return { error: result.error, previewToken };
+  const { fileName, totalRows, rows, failed } = result.parsed;
+  const existingRows = rows.filter(row => row.existingLeadId !== undefined);
+  const fileRows = rows.filter(row => row.existingLeadId === undefined);
+  let duplicateDecisions: Record<string, "accept" | "reject">;
+  try {
+    const parsedDecisions: unknown = JSON.parse(String(fd.get("duplicateDecisions") ?? "{}"));
+    if (!parsedDecisions || typeof parsedDecisions !== "object" || Array.isArray(parsedDecisions)) throw new Error("invalid decisions");
+    duplicateDecisions = {};
+    for (const [row, decision] of Object.entries(parsedDecisions)) {
+      if (decision !== "accept" && decision !== "reject") throw new Error("invalid decision");
+      duplicateDecisions[row] = decision;
+    }
+  } catch {
+    return { error: "Review each duplicate row and choose Accept or Reject before uploading.", previewToken };
+  }
+  let duplicateSnapshot: Record<string, string>;
+  try {
+    const parsedSnapshot: unknown = JSON.parse(String(fd.get("duplicateSnapshot") ?? "{}"));
+    if (!parsedSnapshot || typeof parsedSnapshot !== "object" || Array.isArray(parsedSnapshot)) throw new Error("invalid snapshot");
+    duplicateSnapshot = {};
+    for (const [row, matchKey] of Object.entries(parsedSnapshot)) {
+      if (typeof matchKey !== "string") throw new Error("invalid snapshot");
+      duplicateSnapshot[row] = matchKey;
+    }
+  } catch {
+    return { error: "Refresh the duplicate review before uploading.", previewToken, needsReview: true };
+  }
+  const duplicateRows = fileRows.filter(row => row.duplicateMatch);
+  const needsReview = duplicateRows.some(row => !duplicateDecisions[String(row.row)] || duplicateSnapshot[String(row.row)] !== row.duplicateMatch?.key);
+  if (needsReview) {
+    return {
+      error: "New or changed duplicate matches were found. Refresh the review and decide each duplicate before uploading.",
+      previewToken,
+      needsReview: true,
+    };
+  }
+  const duplicateRejected = duplicateRows.filter(row => duplicateDecisions[String(row.row)] === "reject").length;
+  const duplicateAccepted = duplicateRows.length - duplicateRejected;
+  const acceptedFileRows = fileRows.filter(row => !row.duplicateMatch || duplicateDecisions[String(row.row)] === "accept");
+  const inputs = acceptedFileRows.map(row => row.input);
+  const sourceAdjusted = acceptedFileRows.filter(row => row.sourceAdjustedFrom).length;
+  if (inputs.length === 0 && existingRows.length === 0)
+    return { ok: true, previewToken, fileName, totalRows, created: 0, duplicates: 0, failed, sourceAdjusted, duplicateAccepted, duplicateRejected };
+
+  const mode = String(fd.get("mode") ?? "round_robin");
+  const cacId = String(fd.get("cacId") ?? "");
+  const activeCacs = await prisma.user.findMany({ where: { role: "CAC", isActive: true }, select: { id: true } });
+  const activeCacIds = new Set(activeCacs.map(cac => cac.id));
+  let assignment: Assignment;
+  if (mode === "round_robin") {
+    if (activeCacs.length === 0) return { error: "There are no active CAC users to share leads with. Add CAC users first, or choose “Leave unassigned”.", previewToken };
+    assignment = { mode: "round_robin" };
+  } else if (mode === "equal_distribution") {
+    let selectedIds: unknown;
+    try { selectedIds = JSON.parse(String(fd.get("poolCacIds") ?? "[]")); } catch { return { error: "Choose an active CAC pool", previewToken }; }
+    if (!Array.isArray(selectedIds) || selectedIds.length === 0 || selectedIds.some(id => typeof id !== "string" || !activeCacIds.has(id)))
+      return { error: "Choose one or more active CACs for the distribution pool", previewToken };
+    assignment = { mode: "equal_distribution", cacIds: [...new Set(selectedIds as string[])] };
+  } else if (mode === "by_source") {
+    const fallbackCacId = String(fd.get("fallbackCacId") ?? "");
+    if (!activeCacIds.has(fallbackCacId)) return { error: "Select an active fallback CAC", previewToken };
+    let rawMappings: unknown;
+    try { rawMappings = JSON.parse(String(fd.get("sourceMappings") ?? "[]")); } catch { return { error: "Review the source CAC pools and try again", previewToken }; }
+    if (!Array.isArray(rawMappings)) return { error: "Review the source CAC pools and try again", previewToken };
+    const sourcePools: Record<string, string[]> = {};
+    for (const item of rawMappings) {
+      if (!item || typeof item !== "object") return { error: "Review the source CAC pools and try again", previewToken };
+      const source = String(item.source ?? "");
+      const rawSubSources = item.leadSubSources;
+      const rawCacIds = item.cacIds;
+      if (!source) continue;
+      if (!(MANUAL_LEAD_SOURCES as readonly string[]).includes(source)) return { error: `Unknown lead source: ${source}`, previewToken };
+      if (!Array.isArray(rawCacIds) || rawCacIds.length === 0 || rawCacIds.some(id => typeof id !== "string" || !activeCacIds.has(id)))
+        return { error: `Choose one or more active CACs for the ${source} pool`, previewToken };
+      const cacPool = [...new Set(rawCacIds as string[])];
+      if (source === "Tele-in") {
+        if (!Array.isArray(rawSubSources) || rawSubSources.length === 0 || rawSubSources.some(value => typeof value !== "string" || !(TELE_IN_SUB_SOURCES as readonly string[]).includes(value)))
+          return { error: "Select one or more sub-sources for the Tele-in pool", previewToken };
+        for (const leadSubSource of [...new Set(rawSubSources as string[])]) {
+          const key = sourceAssignmentKey(source, leadSubSource);
+          if (Object.hasOwn(sourcePools, key)) return { error: `${leadSubSource} is already mapped to another source pool`, previewToken };
+          sourcePools[key] = cacPool;
+        }
+      } else {
+        if (Array.isArray(rawSubSources) && rawSubSources.length > 0) return { error: "CAC TeleOut does not use sub-sources", previewToken };
+        const key = sourceAssignmentKey(source);
+        if (Object.hasOwn(sourcePools, key)) return { error: "CAC TeleOut is mapped more than once", previewToken };
+        sourcePools[key] = cacPool;
+      }
+    }
+    assignment = { mode: "by_source", sourcePools, fallbackCacId };
+  } else if (mode === "cac") {
+    if (!activeCacIds.has(cacId)) return { error: "Select the CAC to give these leads to", previewToken };
+    assignment = { mode: "cac", cacId };
+  } else if (mode === "none") {
+    if (existingRows.length) return { error: "Choose a CAC assignment method to include existing unassigned leads", previewToken };
+    assignment = { mode: "none" };
+  } else {
+    return { error: "Choose a valid lead assignment option", previewToken };
+  }
+
+  const assignmentOrderRows = [...existingRows, ...acceptedFileRows];
+  const assignedIds = await getAssignedCacIds(assignmentOrderRows.map(row => row.input), assignment);
+  const existingAssignmentIds = assignedIds.slice(0, existingRows.length);
+  const newAssignmentIds = assignedIds.slice(existingRows.length);
+  const createdRemarks = acceptedFileRows.map(row => {
+    const outcome = row.duplicateMatch?.existingLeadOutcome;
+    if (!outcome) return null;
+    const leadNumber = row.duplicateMatch?.existingLeadNo;
+    const label = outcome === "RETAILED" ? "Retailed" : "Lost";
+    return `${leadNumber ? `Matching lead ${leadNumber}` : "Matching lead"} was previously marked ${label}.`;
   });
-  const ids = await createLeads(inputs, { assignment, createdById: admin.id, uploadId: upload.id });
+  const ids = await createLeads(inputs, {
+    assignment,
+    createdById: admin.id,
+    uploadRecord: inputs.length ? { fileName, mode, totalRows, created: inputs.length, failed: failed.length, uploadedById: admin.id } : undefined,
+    matchExistingSource: true,
+    assignedCacIds: newAssignmentIds,
+    createdRemarks,
+    notifyPendingDuplicates: true,
+  });
+
+  let assignedExisting = 0;
+  if (existingRows.length) {
+    const now = new Date();
+    await prisma.$transaction(async tx => {
+      for (let index = 0; index < existingRows.length; index++) {
+        const leadId = existingRows[index].existingLeadId!;
+        const cacId = existingAssignmentIds[index];
+        if (!cacId) continue;
+        const updated = await tx.lead.updateMany({ where: { id: leadId, cacId: null }, data: { cacId, assignedAt: now } });
+        if (!updated.count) continue;
+        assignedExisting++;
+        await tx.leadActivity.create({
+          data: {
+            leadId, userId: admin.id, type: "ASSIGNED", reason: cacId,
+            detail: assignment.mode === "round_robin" ? "Round robin"
+              : assignment.mode === "equal_distribution" ? "Equal distribution"
+              : assignment.mode === "by_source" ? `Source: ${existingRows[index].input.source}${existingRows[index].input.leadSubSource ? ` · ${existingRows[index].input.leadSubSource}` : ""}`
+              : "Manual",
+          },
+        });
+      }
+    }, { maxWait: 10_000, timeout: 120_000 });
+  }
   const duplicates = await prisma.lead.count({ where: { id: { in: ids }, duplicateOfId: { not: null } } });
 
   revalidateLeads();
-  return { ok: true, totalRows, created: ids.length, duplicates, failed: failed.slice(0, 100), unassigned: mode === "none" };
+  return { ok: true, previewToken, fileName, totalRows, created: ids.length, duplicates, failed: failed.slice(0, 100), unassigned: mode === "none", sourceAdjusted, assignedExisting, duplicateAccepted, duplicateRejected };
 }

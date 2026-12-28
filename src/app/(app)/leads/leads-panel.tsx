@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import Form from "next/form";
 import { Search } from "lucide-react";
-import { LEAD_SOURCES, LEAD_CATEGORIES } from "@/lib/lead-options";
+import { LEAD_SOURCES, LEAD_CATEGORIES, LEGACY_TELE_IN_SUB_SOURCES, TELE_IN_SUB_SOURCES } from "@/lib/lead-options";
 import { PAGE_SIZE, listUrl } from "@/lib/lead-list";
 import type { DateRange } from "@/lib/dates";
 import type { LeadsSearchParams } from "./leads-view";
@@ -17,10 +17,11 @@ type Props = {
   emptyTitle: string; emptyDescription?: string; className?: string;
   cacCounts?: Record<"qualified" | "pending" | "overdue" | "upcoming", number>;
   visibleTabs?: { label: string; value: string; count: number }[];
+  followUpPeriods?: { label: string; value: string }[];
 };
 
 export function LeadsPanel({ path, params, rows, total, page, statusLabels, showStatusFilter, range,
-  dateLabel, isAdmin = false, isAgent = false, cacs = [], emptyTitle, emptyDescription, className = "", visibleTabs, cacCounts }: Props) {
+  dateLabel, isAdmin = false, isAgent = false, cacs = [], emptyTitle, emptyDescription, className = "", visibleTabs, cacCounts, followUpPeriods }: Props) {
   const router = useRouter();
   const local = useLocalFilters();
   const qs = (patch: Record<string, string | undefined>) => listUrl(path, params, patch);
@@ -41,7 +42,7 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
               </Link>
             ))}
           </nav>
-          <fieldset key={qs({})} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3 text-sm"
+          <fieldset key={`cac-follow-up-periods-${qs({})}`} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3 text-sm"
             onChange={event => {
               const checked = event.currentTarget.querySelectorAll<HTMLInputElement>("input:checked");
               const period = checked.length === 2 ? "both" : checked[0]?.value;
@@ -77,14 +78,30 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
           })}
         </div>
       )}
-      <Form action={path} prefetch={false} key={qs({})} onSubmit={local ? event => {
+      {followUpPeriods && (
+        <fieldset key={`admin-follow-up-periods-${qs({})}`} className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-slate-200 px-4 py-3 text-sm"
+          onChange={event => {
+            const selected = [...event.currentTarget.querySelectorAll<HTMLInputElement>("input:checked")].map(input => input.value);
+            router.push(qs({ period: selected.length ? selected.join(",") : undefined, page: undefined }), { scroll: false });
+          }}>
+          <legend className="sr-only">Follow-up filters</legend>
+          {followUpPeriods.map(period => (
+            <label key={period.value} className="flex cursor-pointer items-center gap-2 py-1 font-medium">
+              <input type="checkbox" value={period.value} className="size-4 accent-red-600"
+                defaultChecked={(params.period ?? "").split(",").includes(period.value)} />
+              {period.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <Form action={path} prefetch={false} onSubmit={local ? event => {
         event.preventDefault();
         const values = new URLSearchParams();
         new FormData(event.currentTarget).forEach((value, key) => values.set(key, String(value)));
         window.history.pushState(null, "", path + "?" + values);
-      } : undefined} className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
+      } : undefined} key={`lead-filters-${qs({})}`} className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
         {params.view && <input type="hidden" name="view" value={params.view} />}
-        {cacCounts && params.period && <input type="hidden" name="period" value={params.period} />}
+        {(cacCounts || followUpPeriods) && params.period && <input type="hidden" name="period" value={params.period} />}
         {params.due && <input type="hidden" name="due" value={params.due} />}
         <div className="relative min-w-56 flex-1">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -104,9 +121,16 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
           <>
             <select name="source" defaultValue={params.source ?? ""} className="input w-auto">
               <option value="">All sources</option>
-              {LEAD_SOURCES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              <optgroup label="Lead source">
+                <option value="Tele-in">Tele-in</option>
+                <option value="CAC TeleOut">CAC TeleOut</option>
+              </optgroup>
+              <optgroup label="Tele-in sub-source">
+                {TELE_IN_SUB_SOURCES.map(source => <option key={source} value={`subsource:${source}`}>{source}</option>)}
+              </optgroup>
+              <optgroup label="Other sources">
+                {LEAD_SOURCES.filter(source => !["Tele-in", "CAC TeleOut"].includes(source) && !LEGACY_TELE_IN_SUB_SOURCES[source.toLocaleLowerCase("en-US")]).map(source => <option key={source} value={source}>{source}</option>)}
+              </optgroup>
             </select>
             <select name="category" defaultValue={params.category ?? ""} className="input w-auto">
               <option value="">Hot / Warm / Cold</option>
@@ -150,7 +174,7 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
         )}
       </Form>
 
-      <LeadsTable groupDates={!!cacCounts} rows={rows} showCac={isAdmin} selectable={isAdmin} cacs={cacs} emptyTitle={emptyTitle} emptyDescription={emptyDescription} dateLabel={dateLabel} />
+      <LeadsTable groupDates={!!cacCounts} rows={rows} showCac={isAdmin} selectable={isAdmin && path !== "/leads"} cacs={cacs} emptyTitle={emptyTitle} emptyDescription={emptyDescription} dateLabel={dateLabel} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
         <span>

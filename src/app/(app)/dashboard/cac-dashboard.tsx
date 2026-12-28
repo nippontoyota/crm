@@ -1,16 +1,27 @@
 import { countLeads } from "@/lib/lead-counts";
+import { prisma } from "@/lib/db";
 import { FollowUps } from "../leads/follow-ups/follow-ups";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { CalendarClock, Inbox, List, Plus, type LucideIcon } from "lucide-react";
-import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST, todayIST } from "@/lib/dates";
+import { Bell, CalendarClock, Inbox, List, Plus, type LucideIcon } from "lucide-react";
+import { formatDateTime, startOfMonthIST, startOfTodayIST, startOfTomorrowIST, todayIST } from "@/lib/dates";
 import { getQualifiedOptions } from "@/lib/lead-form-options";
 import { leadScope } from "@/lib/leads";
+import { leadNo, leadSourceLabel } from "@/lib/lead-options";
 import { LeadsView, type LeadsSearchParams } from "../leads/leads-view";
 import { AddLeadForm } from "../leads/new/add-lead-form";
+import { markLeadNotification } from "./actions";
 
-type View = "fresh" | "followups" | "all" | "add";
-const VIEWS: View[] = ["fresh", "followups", "all", "add"];
+type View = "fresh" | "followups" | "all" | "add" | "notifications";
+const VIEWS: View[] = ["fresh", "followups", "all", "add", "notifications"];
+
+const notificationSelect = {
+  id: true,
+  createdAt: true,
+  lead: { select: { id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true } },
+  matchedLead: { select: { id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, status: true } },
+} satisfies Prisma.LeadNotificationSelect;
+type NotificationItem = Prisma.LeadNotificationGetPayload<{ select: typeof notificationSelect }>;
 
 /**
  * CAC home: compact KPIs, quick actions that switch the list below (same page, no navigation menu),
@@ -25,14 +36,18 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
   const tomorrow = startOfTomorrowIST();
   const month = startOfMonthIST();
 
-  const [fresh, dueToday, overdue, pending, qualified, lost] = await Promise.all([
+  const [fresh, dueToday, overdue, pending, qualified, lost, notificationCount] = await Promise.all([
     count({ status: "FRESH" }),
     count({ ...open, nextFollowUpAt: { gte: today, lt: tomorrow } }),
     count({ ...open, nextFollowUpAt: { lt: today } }),
     count({ status: "PENDING" }),
     count({ status: "QUALIFIED", qualifiedAt: { gte: month } }),
     count({ status: "LOST", lastActionAt: { gte: month } }),
+    prisma.leadNotification.count({ where: { recipientId: user.id } }),
   ]);
+  const notifications = view === "notifications"
+    ? await prisma.leadNotification.findMany({ where: { recipientId: user.id }, orderBy: { createdAt: "desc" }, select: notificationSelect })
+    : [];
 
   const kpis: { label: string; value: number; href: string; tone?: string }[] = [
     { label: "Fresh", value: fresh, href: "?view=fresh" },
@@ -48,6 +63,7 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
     { view: "followups", label: "Follow-ups", icon: CalendarClock, badge: dueToday + overdue, badgeTone: overdue ? "bg-red-600 text-white" : undefined },
     { view: "all", label: "All Leads", icon: List },
     { view: "add", label: "Add Lead", icon: Plus },
+    { view: "notifications", label: "Notifications", icon: Bell, badge: notificationCount, badgeTone: notificationCount ? "bg-amber-100 text-amber-900" : undefined },
   ];
 
   return (
@@ -120,9 +136,43 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
           />
         )}
         {view === "add" && <AddLead role={user.role} />}
+        {view === "notifications" && <Notifications rows={notifications} />}
       </div>
     </div>
   );
+}
+
+function Notifications({ rows }: { rows: NotificationItem[] }) {
+  if (!rows.length) return <div className="card px-4 py-10 text-center text-sm text-slate-500">No pending lead notifications.</div>;
+  return <section aria-label="Lead notifications" className="space-y-3">
+    {rows.map(notification => (
+      <article key={notification.id} className="card p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-slate-900">A previous pending lead has a new enquiry</p>
+            <p className="mt-1 text-xs text-slate-500">{formatDateTime(notification.createdAt)}</p>
+          </div>
+          <form action={markLeadNotification.bind(null, notification.id)}>
+            <button type="submit" className="btn-secondary">Mark</button>
+          </form>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-md bg-slate-50 p-3">
+            <p className="text-xs font-medium text-slate-500">Existing pending lead</p>
+            <Link href={`/leads/${notification.matchedLead.id}`} className="mt-1 inline-block font-medium text-brand-700 hover:underline">
+              {leadNo(notification.matchedLead.id)} · {notification.matchedLead.name}
+            </Link>
+            <p className="mt-1 text-sm text-slate-600">{notification.matchedLead.phone} · {leadSourceLabel(notification.matchedLead.source, notification.matchedLead.leadSubSource, notification.matchedLead.additionalSources)}</p>
+          </div>
+          <div className="rounded-md border border-slate-200 p-3">
+            <p className="text-xs font-medium text-slate-500">New enquiry</p>
+            <p className="mt-1 font-medium text-slate-800">{leadNo(notification.lead.id)} · {notification.lead.name}</p>
+            <p className="mt-1 text-sm text-slate-600">{notification.lead.phone} · {leadSourceLabel(notification.lead.source, notification.lead.leadSubSource, notification.lead.additionalSources)}</p>
+          </div>
+        </div>
+      </article>
+    ))}
+  </section>;
 }
 
 async function AddLead({ role }: { role: string }) {

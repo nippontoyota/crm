@@ -69,7 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ];
     stats.push({ label: "Unassigned leads", value: unassigned, icon: UserX, href: "/leads?cac=none", tone: unassigned ? "text-amber-600" : undefined });
     quick = [
-      { href: "/leads/upload", label: "Upload leads from Excel", icon: Upload },
+      { href: "/leads/upload", label: "Leads Assign", icon: Upload },
       { href: "/leads/new", label: "Add a lead", icon: Plus },
       { href: "/leads", label: "All leads", icon: List },
     ];

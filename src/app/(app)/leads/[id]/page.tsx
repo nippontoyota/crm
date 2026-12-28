@@ -1,6 +1,7 @@
 import { FlagButton } from "../flag-button";
 import { FlagLog } from "../flag-log";
 import { categories, methods, nextMethods, sources, makers } from "@/lib/icrop";
+import { leadSourceLabel } from "@/lib/lead-options";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, MessageCircle, Phone } from "lucide-react";
@@ -160,7 +161,7 @@ export default async function LeadDetailPage({
               <a href={`tel:+91${lead.phone}`} className="inline-flex items-center gap-1 hover:text-brand-600"><Phone size={16} /> +91 {lead.phone}</a>
               <a href={`https://wa.me/91${lead.phone}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-emerald-600"><MessageCircle size={16} /> WhatsApp</a>
               {(lead.customerLocation ?? lead.city) && <span>· {lead.customerLocation ?? lead.city}</span>}
-              <span>· {lead.source}</span>
+              <span>· {leadSourceLabel(lead.source, lead.leadSubSource, lead.additionalSources)}</span>
             </div>
           </div>
           {canAct && options && (
@@ -276,6 +277,7 @@ export default async function LeadDetailPage({
               <Cell label="Last action" value={lead.lastActionAt && formatDateTime(lead.lastActionAt)} />
               <Cell label="Received" value={formatDateTime(lead.createdAt)} />
               <Cell label="Added by" value={lead.createdBy?.name ?? `${lead.source} API`} />
+              {lead.leadSubSource && <Cell label="Lead sub-source" value={lead.leadSubSource} />}
               {lead.eventName && <Cell label="Event" value={lead.eventName} />}
               <Cell label="Campaign" value={lead.campaign} />
               <Cell label="Source ref." value={lead.sourceRef} />

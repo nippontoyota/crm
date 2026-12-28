@@ -3,6 +3,8 @@ import type { LeadStatus, SoStatus } from "@prisma/client";
 export const COLLECT_QUALIFIED_ADDRESS = false;
 
 export const LEAD_SOURCES = [
+  "Tele-in",
+  "CAC TeleOut",
   "Meta",
   "CarWale",
   "CarDekho",
@@ -17,6 +19,56 @@ export const LEAD_SOURCES = [
   "CAC",
   "Other",
 ] as const;
+
+export const MANUAL_LEAD_SOURCES = ["Tele-in", "CAC TeleOut"] as const;
+
+export const TELE_IN_SUB_SOURCES = [
+  "REFERENCE",
+  "WORD OF MOUTH",
+  "CAC INITIATIVE",
+  "CARDEKHO",
+  "CARWALE",
+  "DISPLAY EVENT",
+  "EXISTING CUSTOMER",
+  "FACEBOOK",
+  "GOOGLE",
+  "HOARDINGS",
+  "INSTAGRAM",
+  "NEWSPAPER",
+  "NIPPON WEBSITE",
+  "NOT DISCLOSED",
+  "OLX",
+  "RADIO",
+  "SELF RESEARCH",
+  "TEAM BHP",
+  "TKM WEB",
+  "TV ADVERTISEMENTS",
+  "WHATSAPP CHAT",
+  "YOUTUBE",
+] as const;
+
+/** Known legacy upload values that map directly to a Tele-in sub-source. */
+export const LEGACY_TELE_IN_SUB_SOURCES: Record<string, (typeof TELE_IN_SUB_SOURCES)[number]> = {
+  google: "GOOGLE",
+  cardekho: "CARDEKHO",
+  carwale: "CARWALE",
+  referral: "REFERENCE",
+  website: "NIPPON WEBSITE",
+};
+
+/** User-facing source label shared by lead tables and dashboard reports. */
+export function leadSourceLabel(source: string, leadSubSource?: string | null, additionalSources: string[] = []): string {
+  const token = source.trim().toLocaleUpperCase("en-US");
+  const normalizedSubSource = leadSubSource
+    ? TELE_IN_SUB_SOURCES.find(value => value.toLocaleUpperCase("en-US") === leadSubSource.trim().toLocaleUpperCase("en-US"))
+    : undefined;
+  const directSubSource = TELE_IN_SUB_SOURCES.find(value => value.toLocaleUpperCase("en-US") === token);
+  const subSource = normalizedSubSource ?? directSubSource ?? LEGACY_TELE_IN_SUB_SOURCES[source.trim().toLocaleLowerCase("en-US")];
+  const primary = subSource ? `Tele-in · ${subSource}` : source;
+  const extra = [...new Set(additionalSources.map(value => value.trim()).filter(Boolean))]
+    .filter(value => value.toLocaleUpperCase("en-US") !== primary.toLocaleUpperCase("en-US"));
+  return [primary, ...extra].join(" · ");
+}
 
 /** Sources a Sales Officer can pick when adding a lead themselves. */
 export const SO_LEAD_SOURCES = ["Walk-in", "Sales Cold Call", "Service Reference"] as const;

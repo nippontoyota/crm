@@ -15,6 +15,26 @@ export function followUpTabs() {
   ] satisfies { value: string; label: string; filter: Prisma.LeadWhereInput }[];
 }
 
+/** Admin follow-up tabs cover every scheduled follow-up date. */
+export function adminFollowUpTabs() {
+  return [
+    { value: "", label: "All", filter: {} },
+    { value: "qualified", label: "Qualified", filter: { status: "QUALIFIED" } },
+    { value: "pending", label: "Pending", filter: { status: "PENDING" } },
+  ] satisfies { value: string; label: string; filter: Prisma.LeadWhereInput }[];
+}
+
+export function adminFollowUpPeriods() {
+  const today = startOfTodayIST();
+  const tomorrow = startOfTomorrowIST();
+  const openStatuses: Prisma.LeadWhereInput = { status: { in: ["PENDING", "QUALIFIED"] } };
+  return [
+    { value: "today", label: "Today", filter: { ...openStatuses, nextFollowUpAt: { gte: today, lt: tomorrow } } },
+    { value: "overdue", label: "Overdue", filter: { ...openStatuses, nextFollowUpAt: { lt: today } } },
+    { value: "lost", label: "Lost", filter: { status: "LOST" } },
+  ] satisfies { value: string; label: string; filter: Prisma.LeadWhereInput }[];
+}
+
 export function cacFollowUps(due?: string, period?: string) {
   const today = startOfTodayIST();
   const tomorrow = startOfTomorrowIST();

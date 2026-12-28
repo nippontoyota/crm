@@ -6,6 +6,7 @@ import { currentTLLeadsMTD } from "@/lib/tl-assignments";
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
+import { leadSourceLabel } from "@/lib/lead-options";
 import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { DrillProvider, LeadCount, PieChart, type DrillLead } from "./lead-drill";
 
@@ -49,7 +50,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       orderBy: { id: "desc" },
       select: {
         id: true, name: true, phone: true, salesOfficer: { select: { name: true } },
-        salesOfficerId: true, soStatus: true, soReason: true, soDetail: true, source: true,
+        salesOfficerId: true, soStatus: true, soReason: true, soDetail: true, source: true, leadSubSource: true, additionalSources: true,
         testDriveDone: true, bookedAt: true, retailedAt: true, tradeIn: true, model: { select: { name: true } },
       },
     }),
@@ -113,7 +114,8 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   for (const l of leads) {
     add(bySo, l.salesOfficerId!, l);
     add(byModel, l.model?.name ?? "Not known", l);
-    add(bySource, l.source, l);
+    add(bySource, leadSourceLabel(l.source, l.leadSubSource), l);
+    for (const source of l.additionalSources) add(bySource, source, l);
   }
   const soRows: Row[] = officers.map((o) => ({
     key: o.id,

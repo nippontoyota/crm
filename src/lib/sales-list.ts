@@ -4,12 +4,12 @@ import type { LeadsSearchParams } from "@/app/(app)/leads/leads-view";
 import type { LeadRowData } from "@/app/(app)/leads/leads-table";
 import { DATE_FILTERS, VIEWS } from "./so-views";
 import { dateRangeFrom, formatDate, fromDateInput, toDateInput } from "./dates";
-import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "./lead-options";
+import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo, leadSourceLabel } from "./lead-options";
 import { PAGE_SIZE } from "./lead-list";
 
 export const LOCAL_LIMIT = 50;
 export const salesListSelect = {
-  id: true, name: true, phone: true, source: true, leadCategory: true, model: { select: { name: true } },
+  id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, leadCategory: true, model: { select: { name: true } },
   soStatus: true, soAssignedAt: true, soLastActionAt: true, soNextFollowUpAt: true, soReason: true,
   testDriveDone: true, icropFilledAt: true, bookedAt: true, retailedAt: true, createdAt: true,
   orderId: true, dnNumber: true, duplicateOfId: true,
@@ -56,7 +56,8 @@ export function filterSales(leads: SalesLead[], name: string, day: string, input
   const id = q && /^l-?\d+$/.test(q) ? Number(digits) : null;
   const results = leads.filter(l => {
     if (q && !l.name.toLowerCase().includes(q) && !(digits.length >= 4 && l.phone.includes(digits)) && l.id !== id) return false;
-    if (input.source && input.source !== l.source) return false;
+    const additionalSources = l.additionalSources ?? [];
+    if (input.source && input.source !== l.source && !additionalSources.includes(input.source) && !(input.source === "Tele-in" && additionalSources.some(source => source.startsWith("Tele-in · ")))) return false;
     if (input.category && input.category !== l.leadCategory) return false;
     if (input.status && Object.hasOwn(SO_STATUS_LABELS, input.status) && input.status !== l.soStatus) return false;
     switch (view) {
@@ -84,7 +85,7 @@ export function filterSales(leads: SalesLead[], name: string, day: string, input
     const follow = status === "LOST" ? null : l.soNextFollowUpAt;
     const date = view === "fresh" ? l.soAssignedAt : dateFilter ? l[dateFilter.field] : l.createdAt;
     return {
-      id: l.id, no: leadNo(l.id), name: l.name, phone: l.phone, source: l.source,
+      id: l.id, no: leadNo(l.id), name: l.name, phone: l.phone, source: leadSourceLabel(l.source, l.leadSubSource, l.additionalSources ?? []),
       statusLabel: SO_STATUS_LABELS[status], statusBadge: SO_STATUS_BADGE[status],
       testDriveDone: l.testDriveDone, icropComplete: !!l.icropFilledAt, category: l.leadCategory,
       model: l.model?.name ?? null, cac: null, salesOfficer: name,

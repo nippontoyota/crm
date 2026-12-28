@@ -1,19 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Field, FormError, Select, SubmitButton, submitKeepingValues, type FormState } from "@/components/ui";
-import { LEAD_SOURCES, SO_LEAD_SOURCES } from "@/lib/lead-options";
+import { MANUAL_LEAD_SOURCES, SO_LEAD_SOURCES, TELE_IN_SUB_SOURCES } from "@/lib/lead-options";
 import type { QualifiedOptions } from "@/lib/lead-form-options";
 import { addLead } from "../actions";
 import { QualifiedFields } from "../qualified-fields";
 
-const MANUAL_SOURCES = LEAD_SOURCES.filter((s) => !["Excel Upload", "Marketing Agent", "CAC", "Sales Cold Call", "Service Reference"].includes(s));
-
 export function AddLeadForm({
-  role, options, cacs, today, cancelHref = "/leads",
-}: { role: string; options: QualifiedOptions; cacs: { id: string; name: string }[]; today: string; cancelHref?: string }) {
+  role, options, cacs, subSourceCounts = {}, today, cancelHref = "/leads",
+}: { role: string; options: QualifiedOptions; cacs: { id: string; name: string }[]; subSourceCounts?: Record<string, number>; today: string; cancelHref?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addLead, undefined);
+  const [source, setSource] = useState<string>("Tele-in");
   const fe = state?.fieldErrors ?? {};
   const hasErrors = Object.keys(fe).length > 0;
   const isSo = role === "SALES_OFFICER";
@@ -48,7 +47,18 @@ export function AddLeadForm({
             </>
           ) : (
             <Field label="Lead source" name="source" error={fe.source} required>
-              <Select name="source" options={isSo ? SO_LEAD_SOURCES : MANUAL_SOURCES} defaultValue={isCac ? "Walk-in" : undefined} />
+              {isSo ? <Select name="source" options={SO_LEAD_SOURCES} /> : <select id="source" name="source" required value={source} onChange={event => setSource(event.target.value)} className="input">
+                {MANUAL_LEAD_SOURCES.map(item => <option key={item} value={item}>{item}</option>)}
+              </select>}
+            </Field>
+          )}
+          {role !== "MARKETING_AGENT" && !isSo && source === "Tele-in" && (
+            <Field label="Sub-source" name="leadSubSource" error={fe.leadSubSource} required>
+              <select id="leadSubSource" name="leadSubSource" required defaultValue="" className="input">
+                <option value="">Select sub-source</option>
+                {TELE_IN_SUB_SOURCES.map(item => <option key={item} value={item}>{item} · {subSourceCounts[item] ?? 0}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">Counts are from the most recent Excel upload.</p>
             </Field>
           )}
           {!isCac && (

@@ -13,14 +13,14 @@ export async function GET() {
     { header: "Phone", key: "phone", width: 16 },
     { header: "Email", key: "email", width: 26 },
     { header: "City", key: "city", width: 16 },
-    { header: "Source", key: "source", width: 14 },
+    { header: "Source", key: "source", width: 24 },
     { header: "Model", key: "model", width: 16 },
     { header: "Campaign", key: "campaign", width: 18 },
     { header: "Remarks", key: "remarks", width: 30 },
   ];
   ws.getRow(1).font = { bold: true };
   ws.getColumn("phone").numFmt = "@";
-  ws.addRow({ name: "Sample Customer", phone: "9876543210", email: "", city: "Kochi", source: "Meta", model: "", campaign: "", remarks: "Delete this row" });
+  ws.addRow({ name: "Sample Customer", phone: "9876543210", email: "", city: "Kochi", source: "REFERENCE", model: "", campaign: "", remarks: "Delete this row" });
 
   const buf = await wb.xlsx.writeBuffer();
   return new Response(buf as ArrayBuffer, {
