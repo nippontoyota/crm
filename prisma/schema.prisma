@@ -113,9 +113,52 @@ model Variant {
   modelId         String
   model           CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
   leads           Lead[]
+  colors          VariantColor[]
 
   @@unique([modelId, name])
   @@unique([modelId, code])
+}
+
+/// Owned by another project; declared so prisma leaves the table and its rows alone.
+model IcropLog {
+  id           String    @id
+  leadId       Int
+  requestedBy  String?
+  activeLeadId Int?
+  status       String    @default("QUEUED")
+  queuedAt     DateTime  @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  reference    String?
+  message      String?
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+/// Owned by another project; declared so prisma leaves the table and its rows alone.
+model LeadFlag {
+  id           String    @id
+  leadId       Int
+  openLeadId   Int?
+  openedById   String
+  openedByName String
+  openedAt     DateTime  @default(now())
+  remark       String
+  closedById   String?
+  closedByName String?
+  closedByRole Role?
+  closedAt     DateTime?
+  resolution   String?
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+/// Owned by another project; declared so prisma leaves the table and its rows alone.
+model VariantColor {
+  id        String   @id
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  variantId String
+  variant   Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
 }
 
 /// Keys used by external sources (Meta, CarWale, CarDekho...) to push leads via the API.
@@ -232,10 +275,14 @@ model Lead {
   customerSubCategory1 String?
   icropFilledAt        DateTime?
   icropPushRequestedAt DateTime?
+  icropSubSource       String?
+  leadSubSource        String?
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   activities LeadActivity[]
+  icropLogs  IcropLog[]
+  leadFlags  LeadFlag[]
 
   @@index([cacId, status])
   @@index([salesOfficerId, soStatus])
