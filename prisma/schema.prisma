@@ -124,7 +124,7 @@ model IcropLog {
   id           String    @id
   leadId       Int
   requestedBy  String?
-  activeLeadId Int?
+  activeLeadId Int?      @unique
   status       String    @default("QUEUED")
   queuedAt     DateTime  @default(now())
   startedAt    DateTime?
@@ -138,7 +138,7 @@ model IcropLog {
 model LeadFlag {
   id           String    @id
   leadId       Int
-  openLeadId   Int?
+  openLeadId   Int?      @unique
   openedById   String
   openedByName String
   openedAt     DateTime  @default(now())
