@@ -100,15 +100,22 @@ model CarModel {
 }
 
 model Variant {
-  id        String   @id @default(cuid())
-  name      String
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  modelId   String
-  model     CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
-  leads     Lead[]
+  id              String   @id @default(cuid())
+  name            String
+  /// Factory suffix code (e.g. FRNBI, A15MA). Unique within a model when set.
+  code            String?
+  fuel            String?
+  interiorColour  String?
+  /// Exterior colour options, stored as "CODE:NAME; CODE:NAME" so we don't need a separate table yet.
+  exteriorColours String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  modelId         String
+  model           CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  leads           Lead[]
 
   @@unique([modelId, name])
+  @@unique([modelId, code])
 }
 
 /// Keys used by external sources (Meta, CarWale, CarDekho...) to push leads via the API.
