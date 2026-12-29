@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, Flag, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, Bell, type LucideIcon,
+  LayoutDashboard, Flag, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, Bell, Tag, type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import type { Role } from "@prisma/client";
@@ -31,6 +31,7 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
             { href: "/users", label: "Users", icon: Users },
             { href: "/settings/branches", label: "Branches", icon: Building2 },
             { href: "/settings/models", label: "Models & Suffixes", icon: Car },
+            { href: "/settings/sources", label: "Sources", icon: Tag },
             { href: "/settings/api-keys", label: "Lead API Keys", icon: KeyRound },
           ],
         },

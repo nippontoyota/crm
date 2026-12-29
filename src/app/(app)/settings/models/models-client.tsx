@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
 import { addVariantColors, addVariants, saveModel, setModelActive, setVariantActive, setVariantColorActive } from "../actions";
@@ -53,10 +54,11 @@ export function ModelButton({ model }: { model?: { id: string; name: string } })
 
 export function ModelToggle({ id, isActive }: { id: string; isActive: boolean }) {
   const [pending, start] = useTransition();
+  const router = useRouter();
   return (
     <button
       disabled={pending}
-      onClick={() => start(() => setModelActive(id, !isActive))}
+      onClick={() => start(async () => { await setModelActive(id, !isActive); router.refresh(); })}
       className={`btn-secondary px-3 py-1.5 ${isActive ? "text-red-600" : "text-emerald-700"}`}
     >
       {isActive ? "Deactivate" : "Activate"}
@@ -66,11 +68,12 @@ export function ModelToggle({ id, isActive }: { id: string; isActive: boolean })
 
 function ColorChip({ id, name, isActive }: { id: string; name: string; isActive: boolean }) {
   const [pending, start] = useTransition();
+  const router = useRouter();
   return (
     <button
       disabled={pending}
       title={isActive ? "Click to deactivate" : "Click to activate"}
-      onClick={() => start(() => setVariantColorActive(id, !isActive))}
+      onClick={() => start(async () => { await setVariantColorActive(id, !isActive); router.refresh(); })}
       className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
         isActive ? "border-slate-300 bg-white text-slate-700 hover:border-red-300" : "border-dashed border-slate-300 text-slate-400 line-through"
       }`}
@@ -87,16 +90,17 @@ export function SuffixRow({ id, name, isActive, colors }: {
   colors: { id: string; name: string; isActive: boolean }[];
 }) {
   const [pending, start] = useTransition();
+  const router = useRouter();
   return (
     <div className={`rounded-lg border p-3 ${isActive ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-slate-800">{name}</span>
         <button
           disabled={pending}
-          onClick={() => start(() => setVariantActive(id, !isActive))}
-          className={`text-xs ${isActive ? "text-red-600" : "text-emerald-700"}`}
+          onClick={() => start(async () => { await setVariantActive(id, !isActive); router.refresh(); })}
+          className={`text-xs font-medium ${isActive ? "text-red-600 hover:underline" : "text-emerald-700 hover:underline"}`}
         >
-          {isActive ? "Deactivate suffix" : "Activate suffix"}
+          {pending ? "…" : isActive ? "Deactivate suffix" : "Activate suffix"}
         </button>
         <AddColorsButton variantId={id} variantName={name} />
       </div>

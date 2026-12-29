@@ -52,6 +52,34 @@ export async function setBranchActive(id: string, isActive: boolean) {
   revalidatePath("/settings/branches");
 }
 
+export async function saveCluster(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({ id: optionalString(), name: z.string().trim().min(2, "Enter a cluster name").max(60) })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { id, name } = parsed.data;
+  try {
+    if (id) await prisma.cluster.update({ where: { id }, data: { name } });
+    else await prisma.cluster.create({ data: { name } });
+  } catch (e) {
+    if (isUnique(e)) return { fieldErrors: { name: "A cluster with this name already exists" } };
+    throw e;
+  }
+  revalidateTag("lead-options");
+  revalidatePath("/settings/branches");
+  return { ok: true, message: id ? "Cluster renamed" : `Cluster "${name}" added` };
+}
+
+export async function setBranchCluster(branchId: string, clusterId: string | null) {
+  await assertRole("ADMIN");
+  await prisma.branch.update({ where: { id: branchId }, data: { clusterId } });
+  // Remove clusters that no longer have any branch.
+  await prisma.cluster.deleteMany({ where: { branches: { none: {} } } });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/branches");
+}
+
 /* ---------- Models & variants ---------- */
 
 export async function saveModel(_: FormState, fd: FormData): Promise<FormState> {
@@ -138,6 +166,66 @@ export async function setVariantColorActive(id: string, isActive: boolean) {
   await prisma.variantColor.update({ where: { id }, data: { isActive } });
   revalidateTag("lead-options");
   revalidatePath("/settings/models");
+}
+
+/* ---------- Sources & sub-sources ---------- */
+
+const SourceSchema = z.object({
+  id: optionalString(),
+  name: z.string().trim().min(2, "Enter a source name").max(60),
+});
+
+export async function saveSource(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = SourceSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { id, name } = parsed.data;
+  try {
+    if (id) await prisma.source.update({ where: { id }, data: { name } });
+    else await prisma.source.create({ data: { name } });
+  } catch (e) {
+    if (isUnique(e)) return { fieldErrors: { name: "A source with this name already exists" } };
+    throw e;
+  }
+  revalidateTag("lead-options");
+  revalidatePath("/settings/sources");
+  return { ok: true, message: id ? "Source renamed" : `Source "${name}" added` };
+}
+
+export async function setSourceActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.source.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/sources");
+}
+
+export async function addSubSources(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({ sourceId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one sub-source") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+
+  const source = await prisma.source.findUnique({ where: { id: parsed.data.sourceId }, select: { id: true } });
+  if (!source) return { fieldErrors: { names: "Select a valid source" } };
+
+  const names = [...new Set(parsed.data.names.split(/[\n,]/).map((s) => s.trim()).filter(Boolean))];
+  const existing = await prisma.subSource.findMany({ where: { sourceId: source.id }, select: { name: true } });
+  const have = new Set(existing.map((s) => s.name.toLocaleLowerCase("en-US")));
+  const toAdd = names.filter((n) => !have.has(n.toLocaleLowerCase("en-US")));
+  if (toAdd.length === 0) return { fieldErrors: { names: "These sub-sources already exist" } };
+
+  await prisma.subSource.createMany({ data: toAdd.map((name) => ({ name, sourceId: source.id })) });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/sources");
+  return { ok: true, message: `${toAdd.length} sub-source${toAdd.length === 1 ? "" : "s"} added` };
+}
+
+export async function setSubSourceActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.subSource.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/sources");
 }
 
 /* ---------- API keys ---------- */

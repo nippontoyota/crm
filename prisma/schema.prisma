@@ -81,6 +81,28 @@ model Cluster {
   branches  Branch[]
 }
 
+/// Managed lead sources, shown to admins under Settings → Sources. Leads still store the label as text.
+model Source {
+  id         String      @id @default(cuid())
+  name       String      @unique
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  subSources SubSource[]
+}
+
+/// Sub-source under a parent Source (e.g. Tele-in → GOOGLE, CARWALE...).
+model SubSource {
+  id        String   @id @default(cuid())
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  sourceId  String
+  source    Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, name])
+  @@index([sourceId, isActive])
+}
+
 model Branch {
   id        String   @id @default(cuid())
   name      String   @unique
