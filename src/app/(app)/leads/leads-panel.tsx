@@ -114,7 +114,7 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
             {Object.entries(statusLabels).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
-            <option value="USED_CAR" disabled>Used car</option>
+            <option value="USED_CAR">Used car</option>
           </select>
         )}
         {!isAgent && (

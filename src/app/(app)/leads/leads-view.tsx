@@ -69,7 +69,8 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       ],
     });
   }
-  if (params.status && params.status in statusLabels)
+  if (params.status === "USED_CAR") and.push({ isUsedCar: true });
+  else if (params.status && params.status in statusLabels)
     and.push(isSo ? { soStatus: params.status as SoStatus } : { status: params.status as LeadStatus });
   const range = dateFilter && dateRangeFrom(params);
   if (dateFilter && range) and.push({ [dateFilter.field]: dateRangeWhere(range) });
