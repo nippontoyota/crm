@@ -47,3 +47,36 @@ test("SO dashboard totals respect officer and IST date ranges", async t => {
   assert.equal((await salesCounts(id,day,{from:"",to:""},range,range)).allInRange,7);
   assert.equal((await salesCounts("different-officer",day,range,range,range)).total,0);
 });
+
+test("CAC status trend buckets by IST day and month with zero-filled ranges", () => {
+  const { buildStatusTrend } = require("../src/lib/lead-counts.ts");
+  const day = "2026-12-10";
+  const now = new Date("2026-12-10T10:00:00+05:30");
+  const midnightIST = new Date("2026-11-30T18:30:00Z"); // 2026-12-01 00:00 IST
+  const beforeMidnightIST = new Date("2026-11-30T18:29:59Z"); // 2026-11-30 23:59:59 IST
+  const laterToday = new Date("2026-12-10T11:00:00+05:30"); // after now
+  const result = buildStatusTrend([
+    { leadId: 1, type: "PENDING", createdAt: midnightIST },
+    { leadId: 1, type: "QUALIFIED", createdAt: midnightIST },
+    { leadId: 1, type: "PENDING", createdAt: new Date("2026-11-30T19:00:00Z") },
+    { leadId: 2, type: "LOST", createdAt: beforeMidnightIST },
+    { leadId: 3, type: "QUALIFIED", createdAt: laterToday },
+  ], day, now);
+
+  assert.equal(result.daily.length, 10);
+  assert.equal(result.daily[0].key, "2026-12-01");
+  assert.equal(result.daily[9].key, "2026-12-10");
+  assert.equal(result.daily[0].pending, 2);
+  assert.equal(result.daily[0].qualified, 1);
+  assert.deepEqual(result.daily[0].leads.pending, [1]);
+  assert.equal(result.daily[9].qualified, 0);
+  assert.equal(result.daily[0].lost, 0);
+
+  assert.equal(result.monthly.length, 12);
+  assert.equal(result.monthly[0].key, "2026-01");
+  assert.equal(result.monthly[11].key, "2026-12");
+  assert.equal(result.monthly[10].key, "2026-11");
+  assert.equal(result.monthly[10].lost, 1);
+  assert.equal(result.monthly[11].pending, 2);
+  assert.equal(result.monthly[11].qualified, 1);
+});
