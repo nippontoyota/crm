@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
-/** Kept so other code that imported this file still compiles. The default client works on Vercel. */
+/** Plain Prisma client for CLI scripts (prisma/seed.ts, prisma/demo.ts). The app itself uses src/lib/db.ts. */
 export function createPrismaClient() {
   return new PrismaClient();
 }
