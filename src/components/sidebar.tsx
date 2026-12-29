@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, type LucideIcon,
+  LayoutDashboard, Flag, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, Bell, type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import type { Role } from "@prisma/client";
 
-type Item = { href: string; label: string; icon: LucideIcon; badge?: number; badgeTone?: "red" | "brand"; exact?: boolean };
+type Item = { href: string; label: string; icon: LucideIcon; badge?: number; badgeTone?: "red" | "brand"; exact?: boolean; view?: string };
 type Group = { title?: string; items: Item[] };
 
-function navFor(role: Role, counts: { fresh: number; due: number; overdue: number }): Group[] {
-  const dashboard: Item = { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard };
+function navFor(role: Role, counts: { fresh: number; due: number; overdue: number; notifications: number }): Group[] {
+  const dashboard: Item = { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true };
   switch (role) {
     case "ADMIN":
       return [
@@ -22,7 +22,7 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
             { href: "/leads", label: "All Leads", icon: List, exact: true },
             { href: "/leads/fresh", label: "Fresh Leads", icon: Inbox, badge: counts.fresh },
             { href: "/leads/follow-ups", label: "Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
-            { href: "/leads/upload", label: "Upload Leads", icon: Upload },
+            { href: "/leads/upload", label: "Leads Assign", icon: Upload },
             { href: "/leads/new", label: "Add Lead", icon: Plus },
           ],
         },
@@ -41,8 +41,9 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
         {
           items: [
             dashboard,
+            { href: "/dashboard?view=notifications", label: "Notifications", icon: Bell, badge: counts.notifications, view: "notifications" },
             { href: "/leads/fresh", label: "Fresh Leads", icon: Inbox, badge: counts.fresh },
-            { href: "/leads/follow-ups", label: "Today's Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
+            { href: "/leads/follow-ups", label: "Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
             { href: "/leads", label: "All Leads", icon: List, exact: true },
             { href: "/leads/new", label: "Add Lead", icon: Plus },
           ],
@@ -53,17 +54,22 @@ function navFor(role: Role, counts: { fresh: number; due: number; overdue: numbe
     case "SALES_OFFICER":
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
     case "TEAM_LEADER":
-    case "SALES_MANAGER":
-      return [{ items: [dashboard, { href: "/leads", label: "Team Leads", icon: List, exact: true }] }];
+    case "SALES_MANAGER": {
+      const items: Item[] = [dashboard, { href: "/leads", label: "Team Leads", icon: List, exact: true }];
+      if (role === "SALES_MANAGER") items.push({ href: "/flags", label: "Flags", icon: Flag });
+      return [{ items }];
+    }
   }
 }
 
-export function Sidebar({ role, counts }: { role: Role; counts: { fresh: number; due: number; overdue: number } }) {
+export function Sidebar({ role, counts }: { role: Role; counts: { fresh: number; due: number; overdue: number; notifications: number } }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const groups = navFor(role, counts);
   // Lead detail pages (/leads/123) belong to "All Leads".
-  const isActive = (item: Item) =>
-    item.exact ? pathname === item.href || /^\/leads\/\d+/.test(pathname) && item.href === "/leads" : pathname.startsWith(item.href);
+  const isActive = (item: Item) => item.view
+    ? pathname === "/dashboard" && searchParams.get("view") === item.view
+    : item.exact ? pathname === item.href || /^\/leads\/\d+/.test(pathname) && item.href === "/leads" : pathname.startsWith(item.href);
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white md:flex">
@@ -104,14 +110,17 @@ export function Sidebar({ role, counts }: { role: Role; counts: { fresh: number;
 }
 
 /** Bottom tab bar for phones. */
-export function MobileNav({ role, counts }: { role: Role; counts: { fresh: number; due: number; overdue: number } }) {
+export function MobileNav({ role, counts }: { role: Role; counts: { fresh: number; due: number; overdue: number; notifications: number } }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const items = navFor(role, counts).flatMap((g) => g.items).slice(0, 5);
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white md:hidden">
       {items.map((item) => {
         const Icon = item.icon;
-        const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
+        const active = item.view
+          ? pathname === "/dashboard" && searchParams.get("view") === item.view
+          : item.exact ? pathname === item.href : pathname.startsWith(item.href);
         return (
           <Link key={item.href} href={item.href} className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] ${active ? "text-brand-600" : "text-slate-500"}`}>
             <Icon size={20} />

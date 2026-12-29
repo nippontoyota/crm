@@ -1,7 +1,7 @@
 "use server";
 
 import crypto from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -40,6 +40,7 @@ export async function saveBranch(_: FormState, fd: FormData): Promise<FormState>
   }
   // Remove clusters that no longer have any branch (e.g. after a rename).
   await prisma.cluster.deleteMany({ where: { branches: { none: {} } } });
+  revalidateTag("lead-options");
   revalidatePath("/settings/branches");
   return { ok: true, message: id ? "Branch updated" : `Branch "${name}" added` };
 }
@@ -47,6 +48,7 @@ export async function saveBranch(_: FormState, fd: FormData): Promise<FormState>
 export async function setBranchActive(id: string, isActive: boolean) {
   await assertRole("ADMIN");
   await prisma.branch.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
   revalidatePath("/settings/branches");
 }
 
@@ -66,6 +68,7 @@ export async function saveModel(_: FormState, fd: FormData): Promise<FormState> 
     if (isUnique(e)) return { fieldErrors: { name: "This model already exists" } };
     throw e;
   }
+  revalidateTag("lead-options");
   revalidatePath("/settings/models");
   return { ok: true, message: id ? "Model renamed" : `Model "${name}" added` };
 }
@@ -85,6 +88,7 @@ export async function addVariants(_: FormState, fd: FormData): Promise<FormState
   if (toAdd.length === 0) return { fieldErrors: { names: "These variants already exist" } };
 
   await prisma.variant.createMany({ data: toAdd.map((name) => ({ name, modelId: parsed.data.modelId })) });
+  revalidateTag("lead-options");
   revalidatePath("/settings/models");
   return { ok: true, message: `${toAdd.length} variant${toAdd.length > 1 ? "s" : ""} added` };
 }
@@ -92,12 +96,14 @@ export async function addVariants(_: FormState, fd: FormData): Promise<FormState
 export async function setModelActive(id: string, isActive: boolean) {
   await assertRole("ADMIN");
   await prisma.carModel.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
   revalidatePath("/settings/models");
 }
 
 export async function setVariantActive(id: string, isActive: boolean) {
   await assertRole("ADMIN");
   await prisma.variant.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
   revalidatePath("/settings/models");
 }
 

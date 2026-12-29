@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "prisma generate",
     "dev": "next dev",
     "build": "next build",
     "vercel-build": "prisma generate && tsx prisma/seed.ts && next build",
@@ -11,6 +12,7 @@
     "lint": "eslint",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
+    "db:seed-geo": "tsx prisma/seed-geo.ts",
     "db:studio": "prisma studio",
     "db:demo": "tsx --env-file=.env prisma/demo.ts"
   },
@@ -31,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@fission-ai/openspec": "^2.4.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

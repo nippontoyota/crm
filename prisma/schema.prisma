@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -67,6 +68,7 @@ model User {
   tlLeads        Lead[]         @relation("TlLeads")
   createdLeads   Lead[]         @relation("CreatedLeads")
   leadActivities LeadActivity[]
+  leadNotifications LeadNotification[] @relation("NotificationRecipient")
   uploads        LeadUpload[]
 }
 
@@ -119,48 +121,7 @@ model Variant {
   @@index([modelId, name])
 }
 
-/// Owned by another project; declared so prisma leaves the table and its rows alone.
-model IcropLog {
-  id           String    @id
-  leadId       Int
-  requestedBy  String?
-  activeLeadId Int?      @unique
-  status       String    @default("QUEUED")
-  queuedAt     DateTime  @default(now())
-  startedAt    DateTime?
-  finishedAt   DateTime?
-  reference    String?
-  message      String?
-  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
-}
-
-/// Owned by another project; declared so prisma leaves the table and its rows alone.
-model LeadFlag {
-  id           String    @id
-  leadId       Int
-  openLeadId   Int?      @unique
-  openedById   String
-  openedByName String
-  openedAt     DateTime  @default(now())
-  remark       String
-  closedById   String?
-  closedByName String?
-  closedByRole Role?
-  closedAt     DateTime?
-  resolution   String?
-  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
-}
-
-/// Owned by another project; declared so prisma leaves the table and its rows alone.
-model LeadNotification {
-  id            String   @id
-  recipientId   String
-  leadId        Int
-  matchedLeadId Int
-  createdAt     DateTime @default(now())
-}
-
-/// Owned by another project; declared so prisma leaves the table and its rows alone.
+/// Owned by the i-CROP/booking feature from the other developer; declared minimally so prisma leaves it alone.
 model VariantColor {
   id        String   @id
   name      String
@@ -202,6 +163,9 @@ model Lead {
   email        String?
   city         String?
   source       String
+  leadSubSource String?
+  /// Other source labels confirmed by accepting duplicate leads for this phone.
+  additionalSources String[] @default([])
   sourceRef    String?
   campaign     String?
   /// Event where a marketing agent collected the lead.
@@ -251,7 +215,37 @@ model Lead {
   tradeInYear      Int?
   tradeInKm        Int?
   tradeInOwnership String?
+  icropMemo        String?
+  icropCategory    String?
+  icropSource      String?
+  icropSubSource   String?
+  icropContact     String?
+  icropNext        String?
+
   qualifiedAt      DateTime?
+
+  // Customer detail (collected to match i-CROP's Customer Detail form)
+  firstName             String?
+  lastName              String?
+  title                 String?
+  customerCategory      String?
+  customerSubCategory1  String?
+  organizationName      String?
+  address1              String?
+  address2              String?
+  address3              String?
+  geoStateId            String?
+  geoState              GeoState?    @relation(fields: [geoStateId], references: [id], onDelete: SetNull)
+  geoDistrictId         String?
+  geoDistrict           GeoDistrict? @relation(fields: [geoDistrictId], references: [id], onDelete: SetNull)
+  geoCityId             String?
+  geoCity               GeoCity?     @relation(fields: [geoCityId], references: [id], onDelete: SetNull)
+  geoLocationId         String?
+  geoLocation           GeoLocation? @relation(fields: [geoLocationId], references: [id], onDelete: SetNull)
+
+  // Queue timestamp and completion acknowledgement for i-CROP.
+  icropPushRequestedAt DateTime?
+  icropFilledAt        DateTime?
 
   // Sales Officer stage (set once the CAC qualifies the lead and picks a Sales Officer)
   soStatus         SoStatus?
@@ -268,44 +262,23 @@ model Lead {
   testDriveDone    Boolean   @default(false)
   testDriveDoneAt  DateTime?
 
-  /// Columns owned by another project that shares this database; kept here so prisma does not drop them.
-  geoStateId           String?
-  geoDistrictId        String?
-  geoCityId            String?
-  geoLocationId        String?
-  title                String?
-  firstName            String?
-  lastName             String?
-  address1             String?
-  address2             String?
-  address3             String?
-  organizationName     String?
-  customerCategory     String?
-  customerSubCategory1 String?
-  icropFilledAt        DateTime?
-  icropPushRequestedAt DateTime?
-  icropSubSource       String?
-  leadSubSource        String?
-  icropCategory        String?
-  icropContact         String?
-  icropMemo            String?
-  icropNext            String?
-  icropSource          String?
-  additionalSources    String[]
-  bookingCustomerName  String?
-  bookingAadhaarPhone  String?
-  bookingSecondPhone   String?
-  bookingAddress       String?
-  bookingAmount        Decimal?
+  // Booking details captured when the SO books the vehicle (columns live in the DB from the other project).
+  bookingCustomerName    String?
+  bookingAadhaarPhone    String?
+  bookingSecondPhone     String?
+  bookingAddress         String?
+  bookingAmount          Decimal?
   bookingSecondVariantId String?
-  bookingColor1Id      String?
-  bookingColor2Id      String?
+  bookingColor1Id        String?
+  bookingColor2Id        String?
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   activities LeadActivity[]
-  icropLogs  IcropLog[]
-  leadFlags  LeadFlag[]
+  notifications LeadNotification[] @relation("NotificationNewLead")
+  matchedNotifications LeadNotification[] @relation("NotificationMatchedLead")
+  icropLogs IcropLog[]
+  flags LeadFlag[]
 
   @@index([cacId, status])
   @@index([salesOfficerId, soStatus])
@@ -313,6 +286,52 @@ model Lead {
   @@index([soNextFollowUpAt])
   @@index([phone])
   @@index([nextFollowUpAt])
+}
+
+/// Address hierarchy mirrored from i-CROP's State/District/City/Location dropdowns,
+/// so a lead's address can later be matched to the exact option i-CROP expects.
+model GeoState {
+  id          String         @id @default(cuid())
+  /// i-CROP's own dropdown value for this state.
+  icropValue  String         @unique
+  name        String
+  districts   GeoDistrict[]
+  leads       Lead[]
+}
+
+model GeoDistrict {
+  id          String      @id @default(cuid())
+  icropValue  String
+  name        String
+  stateId     String
+  state       GeoState    @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  cities      GeoCity[]
+  leads       Lead[]
+
+  @@unique([stateId, icropValue])
+}
+
+model GeoCity {
+  id          String        @id @default(cuid())
+  icropValue  String
+  name        String
+  districtId  String
+  district    GeoDistrict   @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  locations   GeoLocation[]
+  leads       Lead[]
+
+  @@unique([districtId, icropValue])
+}
+
+model GeoLocation {
+  id          String   @id @default(cuid())
+  icropValue  String
+  name        String
+  cityId      String
+  city        GeoCity  @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  leads       Lead[]
+
+  @@unique([cityId, icropValue])
 }
 
 model LeadActivity {
@@ -332,30 +351,53 @@ model LeadActivity {
   @@index([leadId, createdAt])
 }
 
-/// Geography lookups owned by another project that shares this database. Declared so prisma schema does not drop them.
-model GeoState {
-  id          String @id
-  icropValue  String
-  name        String
+model LeadNotification {
+  id            String   @id @default(cuid())
+  recipientId   String
+  recipient     User     @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  leadId        Int
+  lead          Lead     @relation("NotificationNewLead", fields: [leadId], references: [id], onDelete: Cascade)
+  matchedLeadId Int
+  matchedLead   Lead     @relation("NotificationMatchedLead", fields: [matchedLeadId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+
+  @@unique([recipientId, leadId, matchedLeadId])
+  @@index([recipientId, createdAt])
 }
 
-model GeoDistrict {
-  id          String @id
-  icropValue  String
-  name        String
-  stateId     String
+
+model IcropLog {
+  id          String    @id @default(uuid())
+  leadId      Int
+  lead        Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  requestedBy String?
+  activeLeadId Int? @unique
+  status      String    @default("QUEUED")
+  queuedAt    DateTime  @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  reference   String?
+  message     String?
+
+  @@index([leadId, queuedAt])
+  @@index([status, queuedAt])
 }
 
-model GeoCity {
-  id          String @id
-  icropValue  String
-  name        String
-  districtId  String
-}
+model LeadFlag {
+  id           String    @id @default(uuid())
+  leadId       Int
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  // Cleared on resolution so each lead can have many historical flags.
+  openLeadId   Int?      @unique
+  openedById   String
+  openedByName String
+  openedAt     DateTime  @default(now())
+  remark       String
+  closedById   String?
+  closedByName String?
+  closedByRole Role?
+  closedAt     DateTime?
+  resolution   String?
 
-model GeoLocation {
-  id          String @id
-  icropValue  String
-  name        String
-  cityId      String
+  @@index([leadId, openedAt])
 }

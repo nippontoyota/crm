@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
+import { readWithRetry } from "./db-read";
 import { prisma } from "./db";
 import { SESSION_COOKIE, decrypt } from "./session";
 
@@ -10,10 +11,10 @@ import { SESSION_COOKIE, decrypt } from "./session";
 export const getCurrentUser = cache(async () => {
   const session = await decrypt((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) return null;
-  const user = await prisma.user.findUnique({
+  const user = await readWithRetry(() => prisma.user.findUnique({
     where: { id: session.userId },
     select: { id: true, name: true, email: true, role: true, isActive: true, branchId: true },
-  });
+  }));
   if (!user || !user.isActive) return null;
   return user;
 });

@@ -1,10 +1,10 @@
+import { countLeads } from "@/lib/lead-counts";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import {
   AlertTriangle, CalendarClock, CheckCircle2, Clock, Inbox, List, Plus, Upload, UserX, XCircle, type LucideIcon,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { prisma } from "@/lib/db";
 import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
 
   const scope = leadScope(user);
-  const count = (where: Prisma.LeadWhereInput) => prisma.lead.count({ where: { AND: [scope, where] } });
+  const count = (where: Prisma.LeadWhereInput) => countLeads({ AND: [scope, where] });
   const open: Prisma.LeadWhereInput = { status: { in: ["PENDING", "QUALIFIED"] } };
   const month = startOfMonthIST();
 
@@ -69,7 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ];
     stats.push({ label: "Unassigned leads", value: unassigned, icon: UserX, href: "/leads?cac=none", tone: unassigned ? "text-amber-600" : undefined });
     quick = [
-      { href: "/leads/upload", label: "Upload leads from Excel", icon: Upload },
+      { href: "/leads/upload", label: "Leads Assign", icon: Upload },
       { href: "/leads/new", label: "Add a lead", icon: Plus },
       { href: "/leads", label: "All leads", icon: List },
     ];

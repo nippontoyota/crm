@@ -1,11 +1,12 @@
 "use client";
 
+import { UsedCarButton } from "./used-car-button";
+
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { CalendarClock, CheckCircle2, Circle, Loader2, ShoppingBag, Truck, XCircle } from "lucide-react";
+import { CalendarClock, CheckCircle2, Circle, Loader2, ShoppingBag, Truck, UploadCloud, XCircle } from "lucide-react";
 import { ChoiceGroup, Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
 import { SO_FOLLOW_UP_REASONS, SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS } from "@/lib/lead-options";
-import { markBooked, markRetailed, soFollowUp, soLost, toggleTestDrive } from "../so-actions";
+import { markBooked, markRetailed, requestIcropPush, soFollowUp, soLost, toggleTestDrive } from "../so-actions";
 
 type Kind = "followup" | "lost" | "booked" | "retailed";
 
@@ -97,32 +98,41 @@ function NumberForm({
   );
 }
 
-const btn = "inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium shadow-xs";
+const btn = "lead-action cursor-pointer";
 
 export function SoLeadActions({
-  leadId, leadName, today, testDriveDone,
-}: { leadId: number; leadName: string; today: string; testDriveDone: boolean }) {
+  leadId, leadName, today, testDriveDone, icropStatus, canRetry, showUsedCar,
+}: {
+  leadId: number; leadName: string; today: string; testDriveDone: boolean;
+  icropStatus: string; canRetry: boolean; showUsedCar: boolean;
+}) {
   const [open, setOpen] = useState<Kind | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [tdPending, startTd] = useTransition();
-  const router = useRouter();
+  const [icropPending, startIcrop] = useTransition();
   const done = (m?: string) => {
     setOpen(null);
     if (m) {
       setToast(m);
-      router.refresh();
     }
   };
   const onTestDrive = () =>
     startTd(async () => {
       const r = await toggleTestDrive(leadId);
       setToast(r.message);
-      router.refresh();
+    });
+  const completed = icropStatus === "SUCCESS" || icropStatus === "FILLED";
+  const waiting = icropStatus === "QUEUED" || (icropStatus === "PROCESSING" && !canRetry);
+  const retry = icropStatus === "FAILED" || (icropStatus === "PROCESSING" && canRetry);
+  const onIcropPush = () =>
+    startIcrop(async () => {
+      const r = await requestIcropPush(leadId);
+      setToast(r.message);
     });
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 @min-[60rem]:justify-end [&>button]:grow @min-[60rem]:[&>button]:grow-0">
         <button onClick={() => setOpen("followup")} className={`${btn} bg-amber-500 text-white hover:bg-amber-600`}>
           <CalendarClock size={16} /> Follow-up
         </button>
@@ -135,6 +145,7 @@ export function SoLeadActions({
         <button onClick={() => setOpen("lost")} className={`${btn} border border-slate-300 bg-white text-red-600 hover:bg-red-50`}>
           <XCircle size={16} /> Lost
         </button>
+        {showUsedCar && <UsedCarButton />}
         <button
           onClick={onTestDrive}
           disabled={tdPending}
@@ -146,6 +157,22 @@ export function SoLeadActions({
         >
           {tdPending ? <Loader2 size={16} className="animate-spin" /> : testDriveDone ? <CheckCircle2 size={16} /> : <Circle size={16} />}
           Test Drive Done
+        </button>
+        <button
+          onClick={onIcropPush}
+          disabled={icropPending || waiting}
+          title={waiting ? "Refresh to check progress" : "Queue this lead for i-CROP"}
+          className={`${btn} border ${
+            completed
+              ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+              : waiting
+                ? "border-amber-400 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          {icropPending ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
+          {completed ? "Filled in i-CROP" : retry ? "Retry i-CROP" : icropStatus === "PROCESSING"
+            ? "Processing in i-CROP" : waiting ? "Queued for i-CROP" : "Push to i-CROP"}
         </button>
       </div>
       {open === "followup" && (

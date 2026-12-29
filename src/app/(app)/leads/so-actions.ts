@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { enqueue } from "@/lib/icrop-jobs";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
@@ -10,6 +11,7 @@ import { fieldErrors } from "@/lib/validation";
 import type { FormState } from "@/components/ui";
 
 function revalidateLeads(id: number) {
+  revalidateTag("lead-counts");
   revalidatePath("/leads", "layout");
   revalidatePath("/dashboard");
   revalidatePath(`/leads/${id}`);
@@ -119,4 +121,12 @@ export async function toggleTestDrive(leadId: number): Promise<{ ok: boolean; me
   ]);
   revalidateLeads(leadId);
   return { ok: true, message: done ? "Test drive marked done" : "Test drive unmarked" };
+}
+
+/** Queue a lead for i-CROP processing. */
+export async function requestIcropPush(leadId: number): Promise<{ ok: boolean; message: string }> {
+  const { user } = await assertSoCanAct(leadId);
+  const queued = await enqueue(leadId, user.id);
+  revalidateLeads(leadId);
+  return { ok: queued, message: queued ? "Queued for i-CROP" : "Already queued or processing in i-CROP" };
 }

@@ -1,0 +1,833 @@
+{
+  "categories": {
+    "4": "Activity other than Periodical and Repurchase call（Sales）",
+    "9": "Promotion （Sales）",
+    "1": "Repurchase Activity",
+    "12": "Request Followup（Sales）",
+    "16": "Walk-in Followup （Sales）"
+  },
+  "methods": {
+    "91": "No Contact",
+    "11": "Showroom Walk-in",
+    "12": "Tele-in",
+    "13": "RMM-in",
+    "15": "Incoming Fax",
+    "16": "Letter-in",
+    "41": "UIO Lead (Service)",
+    "21": "Cold Call(Visit)",
+    "22": "Tele-out",
+    "23": "RMM-out",
+    "24": "DM",
+    "25": "Send Fax",
+    "26": "Letter-out",
+    "31": "Dist",
+    "32": "DMS(Contact DB)",
+    "33": "In-Reserve",
+    "34": "DMS(SERVICE)",
+    "35": "DMS(Walk-in)",
+    "4": "Event-Field Event",
+    "7": "Event-Showroom Event",
+    "39": "Digital Lead",
+    "40": "Online Booking",
+    "42": "Test Drive - Digital Lead",
+    "51": "Phone",
+    "52": "E-Mail",
+    "53": "Whatsapp"
+  },
+  "nextMethods": {
+    "11": "Showroom Walk-in",
+    "12": "Tele-in",
+    "13": "RMM-in",
+    "15": "Incoming Fax",
+    "16": "Letter-in",
+    "41": "UIO Lead (Service)",
+    "21": "Cold Call(Visit)",
+    "22": "Tele-out",
+    "23": "RMM-out",
+    "24": "DM",
+    "25": "Send Fax",
+    "26": "Letter-out",
+    "4": "Event-Field Event",
+    "7": "Event-Showroom Event",
+    "39": "Digital Lead",
+    "40": "Online Booking",
+    "42": "Test Drive - Digital Lead",
+    "51": "Phone",
+    "52": "E-Mail",
+    "53": "Whatsapp"
+  },
+  "sources": {
+    "107": {
+      "label": "UIO Lead (Service)",
+      "choices": {
+        "2": "Referral",
+        "1": "Repurchase"
+      }
+    },
+    "1": {
+      "label": "Walk-In",
+      "choices": {
+        "116": "Referral Existing Customer",
+        "117": "Referral Friends/Relatives",
+        "118": "Print Advertisement",
+        "119": "Television Advertisement",
+        "120": "Promotional Events",
+        "121": "Direct Sales Agent",
+        "122": "Corporate Activities",
+        "123": "Promotional Mailers/SMS",
+        "124": "Drive The Nation Activities",
+        "125": "UIO Contact",
+        "126": "SPG Promotion",
+        "127": "Third Party Website/Car Portal",
+        "128": "Social Media",
+        "129": "Radio",
+        "130": "Dealership Sneak Preview"
+      }
+    },
+    "99999": {
+      "label": "eCare",
+      "choices": {
+        "1": "Ecare",
+        "2": "ACN",
+        "3": "Micro Collision",
+        "4": "All(Combination)"
+      }
+    },
+    "100000003": {
+      "label": "Cold Call (Visit)/Field Visit",
+      "choices": {
+        "188": "Referral Existing Customer",
+        "189": "Referral Friends/Relatives",
+        "190": "RISE",
+        "191": "UIO Contact",
+        "192": "Database"
+      }
+    },
+    "102": {
+      "label": "Dealer CAC Call-Out",
+      "choices": {
+        "77": "Referral Existing Customer",
+        "78": "Referral Friends/Relatives",
+        "79": "UIO Contact",
+        "80": "Database",
+        "81": "Dealer CR"
+      }
+    },
+    "103": {
+      "label": "Dealer CAC Call-In",
+      "choices": {
+        "66": "Referral Existing Customer",
+        "138": "Dealer Website",
+        "67": "Referral Friends/Relatives",
+        "68": "Print Advertisement",
+        "69": "Television Advertisement",
+        "70": "Promotional Events",
+        "71": "Direct Sales Agent",
+        "72": "Corporate Activities",
+        "73": "Promotional Mailers/SMS",
+        "74": "Drive The Nation Activities",
+        "75": "UIO Contact",
+        "76": "SPG Promotion",
+        "77": "Third Party Website/Car Portal",
+        "78": "Social Media",
+        "79": "Radio"
+      }
+    },
+    "104": {
+      "label": "Sales Team Call-Out/In",
+      "choices": {
+        "62": "Referral Toyota Employees",
+        "63": "Referral Existing Customer",
+        "64": "Referral Friends/Relatives",
+        "65": "Print Advertisement",
+        "66": "Television Advertisement",
+        "67": "Promotional Events",
+        "68": "RISE",
+        "69": "Direct Sales Agent",
+        "70": "Corporate Activities",
+        "71": "Promotional Mailers/SMS",
+        "72": "Drive The Nation Activities",
+        "73": "UIO Contact",
+        "74": "SPG Promotion",
+        "75": "Third Party Website/Car Portal",
+        "76": "Social Media",
+        "77": "Radio",
+        "78": "Database"
+      }
+    },
+    "106": {
+      "label": "Dealer Digital",
+      "choices": {
+        "92": "Promotional Mailers/SMS",
+        "93": "Third Party Website/Car Portal",
+        "94": "Social Media",
+        "95": "Dealer Website",
+        "96": "WhatsApp"
+      }
+    },
+    "700000007": {
+      "label": "Event",
+      "choices": {
+        "9108": "Promotional Events",
+        "10594": "Airia Gurgaon",
+        "10593": "MGF Metropolis Mall",
+        "10592": "Pacific Mall",
+        "10591": "The Great India Place",
+        "9284": "TKM – TServ",
+        "10589": "Select City Walk",
+        "10588": "DLF Mall Of India Gaur City",
+        "10587": "V3S",
+        "10586": "DLF Emporio",
+        "10585": "DLF Chanakya",
+        "10590": "DLF Promenade",
+        "9109": "Drive The Nation Activities",
+        "9110": "Corporate Activities",
+        "9111": "Fleet Connect & Meet",
+        "9112": "CPC- Depot Display",
+        "9113": "GeM Promotion",
+        "9114": "SPG Promotion",
+        "9115": "CSD Display (Depot/URC)",
+        "9116": "TKM - Mall Display",
+        "9117": "TKM - Airport Display",
+        "9118": "TKM - Event"
+      }
+    },
+    "101": {
+      "label": "TKM CAC",
+      "choices": {
+        "109": "Others",
+        "58": "TKM - Web",
+        "65": "TKM – TServ",
+        "66": "TKM – U Trust",
+        "59": "TKM - Database",
+        "60": "TKM - Chat",
+        "61": "TKM - Tele In"
+      }
+    },
+    "105": {
+      "label": "TKM Digital",
+      "choices": {
+        "26": "TKM - Online Retail Sales",
+        "60": "Hyperlocal",
+        "53": "TKM - CDP",
+        "22": "TKM Verified",
+        "54": "TKM- Aggregator",
+        "55": "TKM Airport OOH",
+        "1": "TKM - Web",
+        "21": "SBI YONO Offer",
+        "66": "TKM - Hyperlocal Spotlight",
+        "67": "TKM - Hyperlocal Organic",
+        "65": "TKM - CSC VLE",
+        "64": "TKM - Voice Bot",
+        "57": "TKM Social Media",
+        "2": "TKM - WhatsApp",
+        "3": "TKM - Event",
+        "4": "TKM - ISL",
+        "5": "TKM - ISL WhatsApp",
+        "6": "TKM - TMS",
+        "7": "TKM - SBU",
+        "8": "TKM - eBook"
+      }
+    },
+    "700000014": {
+      "label": "Dealer Website",
+      "choices": {
+        "64": "Dealer Callback"
+      }
+    },
+    "109": {
+      "label": "UIO Calling",
+      "choices": {
+        "1": "UIO (Sales)"
+      }
+    }
+  },
+  "makers": {
+    "22": {
+      "label": "KIA",
+      "choices": {
+        "T000232": "CARENS",
+        "*000173": "CARNIVAL",
+        "SEL": "SELTOS",
+        "SON": "SONET"
+      }
+    },
+    "21": {
+      "label": "MG",
+      "choices": {
+        "T000246": "GLOSTER",
+        "HEC": "HECTOR",
+        "T000245": "STORM"
+      }
+    },
+    "Toyota": {
+      "label": "TOYOTA",
+      "choices": {
+        "CAM": "CAMRY",
+        "CRL": "COROLLA",
+        "T000050": "ES 300H",
+        "T000262": "ES 300H HYBRID",
+        "ESS": "ES 350h",
+        "ESE": "ES 500e",
+        "ESH": "ESH",
+        "ESV": "ESV",
+        "ESP": "ETIOS",
+        "EXP": "ETIOS CROSS",
+        "EHP": "ETIOS LIVA",
+        "FRN": "FORTUNER",
+        "A11": "GLANZA",
+        "HIA": "HIACE",
+        "HLX": "HILUX",
+        "IMV": "INNOVA",
+        "INN": "INNOVA HYCROSS",
+        "LCR": "LAND CRUISER",
+        "LCH": "LC 500H",
+        "T000263": "LC 500H",
+        "LEX": "LEXUS",
+        "T000051": "LS 500H",
+        "LSH": "LSH",
+        "T000052": "LX 450D",
+        "T000053": "LX 570",
+        "LXP": "LX 570",
+        "LXD": "LXD",
+        "LMH": "Lexus LM",
+        "LXG": "Lexus LX 500",
+        "CMR": "NEW CAMRY",
+        "T000054": "NX 300H",
+        "T000266": "NX 350H",
+        "NXV": "NX 350h",
+        "NXH": "NXH",
+        "PAD": "PRADO",
+        "QUL": "QUALIS",
+        "T000055": "RC F",
+        "RCF": "RC F",
+        "RXH": "RX 450H",
+        "T000056": "RX 450H",
+        "RXV": "RX Gen5",
+        "D24": "TOYOTA GLANZA",
+        "T000057": "TOYOTA PRIUS",
+        "A15": "TOYOTA RUMION",
+        "D21": "URBAN CRUISER",
+        "A32": "URBAN CRUISER EBELLA",
+        "D22": "URBAN CRUISER HYRYDER",
+        "D27": "URBAN CRUISER TAISOR",
+        "VEL": "VELLFIRE",
+        "YRS": "YARIS"
+      }
+    },
+    "1": {
+      "label": "AUDI",
+      "choices": {
+        "*000111": "A3",
+        "*000090": "A4",
+        "*000163": "A6",
+        "T000108": "A7",
+        "T000109": "A8",
+        "T000111": "Q3",
+        "*000020": "Q5",
+        "*000083": "Q7",
+        "*000102": "R8",
+        "T000112": "RS 5",
+        "*000040": "TT"
+      }
+    },
+    "3": {
+      "label": "BMW",
+      "choices": {
+        "*000076": "3 SERIES",
+        "*000118": "5 SERIES",
+        "*000155": "6 SERIES",
+        "*000021": "7 SERIES",
+        "T000113": "BMW M3",
+        "T000114": "BMW M5",
+        "T000115": "BMW X6",
+        "T000116": "BMW Z4",
+        "T000117": "GRAND TURISMO",
+        "T000118": "X1",
+        "*000094": "X3",
+        "*000054": "X5"
+      }
+    },
+    "4": {
+      "label": "CHEVROLET",
+      "choices": {
+        "*000114": "AVEO",
+        "*000078": "BEAT",
+        "*000079": "CAPTIVA",
+        "*000041": "CRUZE",
+        "T000193": "ENJOY",
+        "T000194": "FORESTER",
+        "T000195": "OPTRA",
+        "T000196": "OPTRA MAGNUM",
+        "T000197": "OPTRA SRV",
+        "*000060": "SAIL",
+        "T000198": "SAIL U-VA",
+        "*000148": "SPARK",
+        "T000199": "SRV",
+        "*000135": "TAVERA",
+        "T000200": "TRAILBLAZER",
+        "T000201": "U-VA"
+      }
+    },
+    "5": {
+      "label": "FIAT",
+      "choices": {
+        "*000043": "500",
+        "T000024": "ADVENTURE",
+        "T000025": "FIAT NE",
+        "T000026": "FIAT SIENA",
+        "T000027": "FIAT SIENA WEEKEND",
+        "T000028": "FIAT UNO",
+        "T000029": "GRANDE PUNTO",
+        "T000213": "JEEP COMPASS",
+        "*000022": "LINEA",
+        "T000214": "PALIO",
+        "T000030": "PALIO D",
+        "T000031": "PALIO NV",
+        "T000032": "PALIO STILE",
+        "T000033": "PETRA",
+        "T000034": "PETRA D",
+        "T000035": "PUNTO ABARTH"
+      }
+    },
+    "6": {
+      "label": "FORD",
+      "choices": {
+        "T000043": "ASPIRE",
+        "*000082": "ECOSPORT",
+        "T000044": "ENDEAVOR",
+        "T000045": "ENDEAVOUR 2016",
+        "T000046": "ESCORT",
+        "*000160": "FIESTA",
+        "T000047": "FIESTA CLASSIC",
+        "*000012": "FIGO",
+        "T000218": "FREESTYLE",
+        "T000216": "FUSION",
+        "T000217": "IKON",
+        "T000048": "MONDEO",
+        "T000049": "SIENA"
+      }
+    },
+    "7": {
+      "label": "HONDA",
+      "choices": {
+        "T000219": "ACCORD",
+        "T000036": "ACCORD 2008",
+        "T000037": "ACCORD 2016",
+        "*000100": "AMAZE",
+        "T000222": "AMAZE 2018",
+        "*000052": "BRIO",
+        "T000038": "BRV",
+        "*000014": "CITY",
+        "T000039": "CITY 2008",
+        "T000220": "CIVIC",
+        "T000040": "CIVIC-HYBRID",
+        "T000041": "CR-V",
+        "T000042": "CR-V-2007",
+        "*000128": "JAZZ",
+        "*000028": "MOBILIO",
+        "T000221": "WR-V"
+      }
+    },
+    "8": {
+      "label": "HYUNDAI",
+      "choices": {
+        "T000223": "ACCENT",
+        "T000224": "ALCAZAR",
+        "T000164": "ALL NEW SONATA",
+        "T000225": "AURA",
+        "T000165": "CRETA",
+        "T000166": "ELANTRA",
+        "*000042": "EON",
+        "T000167": "FLUIDIC VERNA",
+        "T000226": "GETZ",
+        "T000168": "GETZ PRIME",
+        "*000113": "GRAND I10",
+        "*000121": "I-10",
+        "*000122": "I-20",
+        "T000227": "I10 NIOS",
+        "T000228": "KONA",
+        "T000169": "NEO FLUIDIC ELANTRA",
+        "*000137": "SANTA FE",
+        "T000229": "SANTO 2018",
+        "T000170": "SANTRO",
+        "*000106": "SANTRO XING",
+        "*000081": "SONATA",
+        "T000171": "SONATA EMBERA",
+        "T000172": "SONATA TRANSFORM",
+        "T000173": "TERRACAN",
+        "T000174": "TUCSON",
+        "T000230": "VENUE",
+        "T000175": "VERNA",
+        "*000131": "XCENT"
+      }
+    },
+    "9": {
+      "label": "JAGUAR",
+      "choices": {
+        "*000044": "XF",
+        "T000125": "XJ",
+        "*000149": "XK"
+      }
+    },
+    "10": {
+      "label": "MAHINDRA",
+      "choices": {
+        "T000235": "ALTURAS G4",
+        "T000178": "ARMADA",
+        "*000069": "BOLERO",
+        "T000179": "GETAWAY",
+        "T000180": "JEEP CL550MDI",
+        "T000181": "KUV 100",
+        "T000182": "LOGAN",
+        "*000093": "MARAZZO",
+        "T000183": "NUVOSPORT",
+        "*000013": "QUANTO",
+        "*000132": "SCORPIO",
+        "T000184": "SSANGYONG REXTON",
+        "T000185": "THAR",
+        "T000186": "TUV300",
+        "*000038": "VERITO",
+        "T000187": "VERITO VIBE",
+        "*000065": "XUV 300",
+        "T000236": "XUV 300",
+        "T000188": "XUV500",
+        "*000068": "XYLO"
+      }
+    },
+    "11": {
+      "label": "MARUTI SUZUKI",
+      "choices": {
+        "T000001": "A STAR",
+        "*000035": "ALTO",
+        "T000002": "ALTO 800",
+        "T000003": "BALENO",
+        "T000004": "BALENO(HATCHBACK)",
+        "*000053": "CELERIO",
+        "*000104": "CIAZ",
+        "*000048": "EECO",
+        "*000116": "ERTIGA",
+        "T000005": "ESTEEM",
+        "T000006": "ESTILO",
+        "T000271": "Fronx",
+        "T000007": "GRAND VITARA",
+        "T000008": "GYPSY",
+        "T000009": "IGNIS",
+        "T000010": "KIZASHI",
+        "T000011": "MARUTI 1000",
+        "T000012": "MARUTI 800",
+        "T000013": "OMNI",
+        "*000152": "RITZ",
+        "T000014": "S-CROSS",
+        "T000237": "S-PRESSO",
+        "*000158": "SWIFT",
+        "*000120": "SWIFT DZIRE",
+        "T000238": "SX4",
+        "T000015": "VERSA",
+        "T000016": "VITARA BREZZA",
+        "*000073": "WAGON R",
+        "T000017": "WAGON R DUO",
+        "T000018": "WAGON R STINGRAY",
+        "T000239": "XL6",
+        "T000019": "ZEN"
+      }
+    },
+    "13": {
+      "label": "MITSUBISHI",
+      "choices": {
+        "*000170": "CEDIA",
+        "T000020": "EVOLUTION X",
+        "*000126": "LANCER",
+        "T000021": "MONTERO",
+        "T000022": "MONTERO 2009",
+        "*000110": "OUTLANDER",
+        "*000127": "PAJERO",
+        "T000023": "PAJERO SPORT"
+      }
+    },
+    "14": {
+      "label": "NISSAN",
+      "choices": {
+        "T000209": "370Z",
+        "*000062": "EVALIA",
+        "T000248": "KICKS",
+        "T000247": "MAGNITE",
+        "*000150": "MICRA",
+        "T000210": "MICRA ACTIVE",
+        "T000211": "NEW MICRA",
+        "*000004": "SUNNY",
+        "*000002": "TEANA",
+        "*000134": "TERRANO",
+        "*000165": "X-TRAIL"
+      }
+    },
+    "15": {
+      "label": "SKODA",
+      "choices": {
+        "T000202": "ALIGENCE",
+        "*000124": "FABIA",
+        "T000255": "KODIAQ",
+        "T000254": "KUSHAQ",
+        "*000026": "LAURA",
+        "T000203": "LAURA 2009",
+        "*000057": "OCTAVIA",
+        "T000204": "OCTAVIA 2015",
+        "T000205": "OCTAVIA COMBI",
+        "T000206": "RAPID",
+        "T000256": "SLAVIA",
+        "*000133": "SUPERB",
+        "T000207": "SUPERB 2009",
+        "T000208": "YETI"
+      }
+    },
+    "16": {
+      "label": "TATA",
+      "choices": {
+        "T000257": "ALTROZ",
+        "*000008": "ARIA",
+        "*000045": "BOLT",
+        "T000081": "GRANDE DICOR",
+        "T000258": "HARRIER",
+        "T000082": "HEXA",
+        "T000083": "INDICA",
+        "T000084": "INDICA V2",
+        "T000085": "INDICA V2 TURBO",
+        "T000086": "INDICA V2 XETA",
+        "T000087": "INDICA V3",
+        "T000088": "INDICA V4",
+        "T000089": "INDICA V5",
+        "T000090": "INDICA V6",
+        "T000091": "INDICA V7",
+        "T000092": "INDICA V8",
+        "*000092": "INDICA VISTA",
+        "*000077": "INDIGO",
+        "T000093": "INDIGO CS",
+        "T000094": "INDIGO ECS",
+        "T000095": "INDIGO MANZA",
+        "T000096": "INDIGO XL",
+        "T000097": "MARINA",
+        "*000171": "NANO",
+        "T000259": "NEXON",
+        "T000260": "PUNCH",
+        "*000140": "SAFARI",
+        "T000098": "SAFARI STORME",
+        "T000099": "SIERRA",
+        "*000161": "SUMO",
+        "T000100": "SUMO GOLD",
+        "T000101": "SUMO GRANDE",
+        "T000102": "SUMO VICTA",
+        "T000103": "TIAGO",
+        "T000261": "TIGOR",
+        "T000104": "VENTURE",
+        "T000105": "WINGER",
+        "T000106": "XENON XT",
+        "T000107": "XETA",
+        "*000061": "ZEST"
+      }
+    },
+    "17": {
+      "label": "VOLKSWAGEN",
+      "choices": {
+        "T000072": "AMEO",
+        "T000073": "BEETLE",
+        "*000051": "JETTA",
+        "*000050": "PASSAT",
+        "T000074": "PHAETON",
+        "*000086": "POLO",
+        "T000075": "POLO CROSS",
+        "T000267": "TAIGUN",
+        "T000076": "TOUAREG",
+        "*000125": "VENTO"
+      }
+    },
+    "18": {
+      "label": "VOLVO",
+      "choices": {
+        "T000077": "S60",
+        "T000078": "S80",
+        "T000270": "S90",
+        "T000269": "V40",
+        "T000268": "XC40",
+        "T000079": "XC60",
+        "T000080": "XC90"
+      }
+    },
+    "20": {
+      "label": "TEST MAKER",
+      "choices": {}
+    },
+    "61": {
+      "label": "RENAULT",
+      "choices": {
+        "T000253": "CAPTUR",
+        "T000252": "CAPTURE",
+        "*000146": "DUSTER",
+        "T000155": "FLUENCE",
+        "T000251": "KIGER",
+        "T000156": "KOLEOS",
+        "T000157": "KWID",
+        "*000101": "LODGY",
+        "*000087": "PULSE",
+        "*000037": "SCALA",
+        "T000250": "TRIBER"
+      }
+    },
+    "81": {
+      "label": "DATSUN",
+      "choices": {
+        "T000176": "GO",
+        "T000177": "GO PLUS",
+        "T000212": "REDI GO"
+      }
+    },
+    "101": {
+      "label": "ISUZU",
+      "choices": {}
+    },
+    "T000001": {
+      "label": "ASHOK LEYLAND",
+      "choices": {
+        "T000159": "STILE"
+      }
+    },
+    "T000002": {
+      "label": "DAEWOO",
+      "choices": {
+        "T000143": "CIELO",
+        "T000144": "MATIZ",
+        "T000145": "NEXIA"
+      }
+    },
+    "T000003": {
+      "label": "FORCE MOTORS",
+      "choices": {
+        "T000151": "FORCE ONE",
+        "T000215": "FORCE TRAX"
+      }
+    },
+    "T000004": {
+      "label": "HM",
+      "choices": {
+        "T000126": "AMBASSADOR",
+        "T000127": "CONTESSA"
+      }
+    },
+    "T000005": {
+      "label": "ICML",
+      "choices": {
+        "T000137": "RHINO"
+      }
+    },
+    "T000006": {
+      "label": "LAMBORGHINI",
+      "choices": {
+        "T000128": "AVENTADOR",
+        "T000129": "GALLARDO",
+        "T000233": "HURACAN",
+        "T000130": "MURCIELAGO",
+        "T000234": "URUS"
+      }
+    },
+    "T000007": {
+      "label": "LAND ROVER",
+      "choices": {
+        "T000131": "DISCOVERY",
+        "T000132": "DISCOVERY 4",
+        "T000133": "FREELANDER 2",
+        "T000134": "RANGE ROVER",
+        "T000135": "RANGE ROVER EVOQUE",
+        "T000136": "RANGE ROVER SPORT"
+      }
+    },
+    "T000008": {
+      "label": "MAHINDRA REVA ELECTRIC CAR CO.",
+      "choices": {
+        "T000149": "E2O",
+        "T000150": "REVA"
+      }
+    },
+    "T000009": {
+      "label": "MAINI",
+      "choices": {
+        "T000138": "REVA",
+        "T000139": "REVAI"
+      }
+    },
+    "T000010": {
+      "label": "MERCEDES BENZ",
+      "choices": {
+        "T000241": "A-CLASS",
+        "T000058": "C-CLASS",
+        "T000059": "CL",
+        "T000243": "CLA",
+        "T000060": "CLS-CLASS",
+        "T000061": "E-CLASS",
+        "T000062": "G-CLASS",
+        "T000063": "GL-CLASS",
+        "T000242": "GLA",
+        "T000244": "GLC",
+        "T000240": "GLE",
+        "T000064": "M-CLASS",
+        "T000065": "MAYBACH 62",
+        "T000067": "R-CLASS",
+        "T000068": "S-CLASS",
+        "T000069": "SL-CLASS",
+        "T000070": "SLK-CLASS",
+        "T000071": "SLS-CLASS"
+      }
+    },
+    "T000011": {
+      "label": "MINI",
+      "choices": {
+        "T000152": "MINI COOPER",
+        "T000153": "MINI COOPER CONVERTIBLE",
+        "T000154": "MINI COOPER COUNTRYMAN"
+      }
+    },
+    "T000012": {
+      "label": "OPEL",
+      "choices": {
+        "T000189": "ASTRA",
+        "T000190": "CORSA",
+        "T000191": "SWING",
+        "T000192": "VECTRA"
+      }
+    },
+    "T000013": {
+      "label": "PORSCHE",
+      "choices": {
+        "T000119": "911 CABRIOLET",
+        "T000120": "911 COUPE",
+        "T000121": "BOXSTER",
+        "T000122": "CAYENNE",
+        "T000123": "CAYMAN",
+        "T000249": "MACAN",
+        "T000124": "PANAMERA"
+      }
+    },
+    "T000014": {
+      "label": "PREMIER",
+      "choices": {
+        "T000147": "PADMINI",
+        "T000148": "RIO"
+      }
+    },
+    "T000015": {
+      "label": "ROLLS ROYCE",
+      "choices": {
+        "T000140": "GHOST",
+        "T000141": "PHANTOM",
+        "T000142": "PHANTOM DROPHEAD"
+      }
+    },
+    "T000017": {
+      "label": "SONALIKA",
+      "choices": {
+        "T000160": "RHINO",
+        "T000161": "RHINO RX DELITE",
+        "T000162": "RHINO RX WINNER",
+        "T000163": "RHINO RX XCITER"
+      }
+    }
+  }
+}
