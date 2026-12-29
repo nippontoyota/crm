@@ -75,6 +75,7 @@ model User {
   leadActivities    LeadActivity[]
   leadNotifications LeadNotification[] @relation("NotificationRecipient")
   uploads           LeadUpload[]
+  soContacts        Contact[]          @relation("SoContacts")
 }
 
 /// A group of branches.
@@ -126,6 +127,7 @@ model CarModel {
   createdAt DateTime  @default(now())
   variants  Variant[]
   leads     Lead[]
+  contacts  Contact[]
 }
 
 model Variant {
@@ -316,6 +318,7 @@ model Lead {
   matchedNotifications LeadNotification[] @relation("NotificationMatchedLead")
   icropLogs            IcropLog[]
   flags                LeadFlag[]
+  convertedFromContacts Contact[]       @relation("ContactLead")
 
   @@index([cacId, status])
   @@index([salesOfficerId, soStatus])
@@ -424,6 +427,26 @@ model IcropLog {
 
   @@index([leadId, queuedAt])
   @@index([status, queuedAt])
+}
+
+/// Prospects captured by a Sales Officer before they turn into an enquiry (lead).
+model Contact {
+  id               String    @id @default(cuid())
+  name             String
+  phone            String
+  modelId          String?
+  model            CarModel? @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  address          String?
+  pincode          String?
+  salesOfficerId   String
+  salesOfficer     User      @relation("SoContacts", fields: [salesOfficerId], references: [id], onDelete: Cascade)
+  convertedLeadId  Int?
+  convertedLead    Lead?     @relation("ContactLead", fields: [convertedLeadId], references: [id], onDelete: SetNull)
+  convertedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([salesOfficerId, createdAt])
 }
 
 model LeadFlag {

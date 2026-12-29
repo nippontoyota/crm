@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, Flag, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, Bell, Tag, type LucideIcon,
+  LayoutDashboard, Flag, Inbox, CalendarClock, List, Plus, Upload, Users, Building2, Car, KeyRound, Bell, Tag, BookUser, type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import type { Role } from "@prisma/client";
@@ -52,7 +52,12 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
     case "MARKETING_AGENT":
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }, { href: "/leads/new", label: "Add Lead", icon: Plus }] }];
     case "SALES_OFFICER":
-      return [{ items: [dashboard, { href: "/notifications", label: "Notifications", icon: Bell, badge: counts.notifications, exact: true }, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
+      return [{ items: [
+        dashboard,
+        { href: "/notifications", label: "Notifications", icon: Bell, badge: counts.notifications, exact: true },
+        { href: "/leads", label: "My Leads", icon: List, exact: true },
+        { href: "/contacts", label: "Contacts", icon: BookUser },
+      ] }];
     case "USED_CARS":
       return [{ items: [dashboard, { href: "/leads", label: "Used Car Leads", icon: Car, exact: true }] }];
     case "TEAM_LEADER":
