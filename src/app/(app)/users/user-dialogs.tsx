@@ -10,7 +10,7 @@ import { createUser, resetPassword, setUserActive, updateUser } from "./actions"
 
 export type UserRow = {
   id: string; name: string; email: string; phone: string; employeeCode: string; role: Role; isActive: boolean;
-  branchId: string; teamLeaderId: string;
+  branchId: string; teamLeaderId: string; rto: string;
 };
 
 type Option = { value: string; label: string };
@@ -131,6 +131,11 @@ function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => v
               onChange={(v) => { setBranchId(v); setTeamLeaderId(""); }}
               placeholder="Select branch"
             />
+          </Field>
+        )}
+        {role === "TEAM_LEADER" && (
+          <Field label="RTO handled" name="rto" error={fe.rto} required hint="Which RTO does this Team Leader handle? (e.g. KL-07 Thrissur)">
+            <input id="rto" name="rto" defaultValue={user?.rto} className="input" placeholder="e.g. KL-07 Thrissur" />
           </Field>
         )}
         {role === "SALES_OFFICER" && (() => {

@@ -129,6 +129,7 @@ export default async function UsersPage({
                       user={{
                         id: u.id, name: u.name, email: u.email, phone: u.phone ?? "", employeeCode: u.employeeCode ?? "",
                         role: u.role, isActive: u.isActive, branchId: u.branchId ?? "", teamLeaderId: u.teamLeaderId ?? "",
+                        rto: u.rto ?? "",
                       }}
                       isSelf={u.id === me.id}
                     />

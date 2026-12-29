@@ -17,15 +17,17 @@ const BaseSchema = z.object({
   employeeCode: optionalString(z.string().max(20)),
   branchId: optionalString(),
   teamLeaderId: optionalString(),
+  rto: optionalString(z.string().max(60)),
 });
 
-type TeamFields = { role?: string; branchId?: string; teamLeaderId?: string };
+type TeamFields = { role?: string; branchId?: string; teamLeaderId?: string; rto?: string };
 
-/** Only the branch sales team has a branch, and only Sales Officers have a Team Leader. */
+/** Only the branch sales team has a branch, only Sales Officers have a Team Leader, only Team Leaders carry an RTO. */
 const tidy = <T extends TeamFields>(d: T): T => ({
   ...d,
   branchId: (BRANCH_ROLES as readonly string[]).includes(d.role ?? "") ? d.branchId : undefined,
   teamLeaderId: d.role === "SALES_OFFICER" ? d.teamLeaderId : undefined,
+  rto: d.role === "TEAM_LEADER" ? d.rto : undefined,
 });
 
 const requireTeam = (d: TeamFields, ctx: z.RefinementCtx) => {
@@ -33,6 +35,8 @@ const requireTeam = (d: TeamFields, ctx: z.RefinementCtx) => {
     ctx.addIssue({ code: "custom", path: ["branchId"], message: "Select the branch" });
   if (d.role === "SALES_OFFICER" && !d.teamLeaderId)
     ctx.addIssue({ code: "custom", path: ["teamLeaderId"], message: "Select the Team Leader" });
+  if (d.role === "TEAM_LEADER" && !d.rto)
+    ctx.addIssue({ code: "custom", path: ["rto"], message: "Enter the RTO this Team Leader handles" });
 };
 
 const CreateSchema = BaseSchema.extend({
@@ -122,6 +126,7 @@ export async function updateUser(_: FormState, formData: FormData): Promise<Form
         employeeCode: data.employeeCode ?? null,
         branchId: data.branchId ?? null,
         teamLeaderId: data.teamLeaderId ?? null,
+        rto: data.rto ?? null,
         ...(role ? { role } : {}),
       },
     });

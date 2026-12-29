@@ -56,6 +56,9 @@ model User {
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
+  /// RTO a Team Leader handles (free text, e.g. "KL-07 Thrissur"). Only meaningful for TEAM_LEADER rows.
+  rto String?
+
   /// Sales Officers report to a Team Leader. A Team Leader reports to their branch's Sales Manager.
   teamLeaderId String?
   teamLeader   User?   @relation("TeamMembers", fields: [teamLeaderId], references: [id], onDelete: SetNull)
