@@ -116,20 +116,11 @@ model Variant {
   modelId         String
   model           CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
   leads           Lead[]
+  bookingSecondVariants Lead[] @relation("BookingSecondVariant")
   colors          VariantColor[]
 
   @@unique([modelId, code])
   @@index([modelId, name])
-}
-
-/// Owned by the i-CROP/booking feature from the other developer; declared minimally so prisma leaves it alone.
-model VariantColor {
-  id        String   @id
-  name      String
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  variantId String
-  variant   Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
 }
 
 model VariantColor {
@@ -284,8 +275,11 @@ model Lead {
   bookingAddress         String?
   bookingAmount          Decimal?
   bookingSecondVariantId String?
+  bookingSecondVariant   Variant?      @relation("BookingSecondVariant", fields: [bookingSecondVariantId], references: [id], onDelete: SetNull)
   bookingColor1Id        String?
+  bookingColor1          VariantColor? @relation("BookingColor1", fields: [bookingColor1Id], references: [id], onDelete: SetNull)
   bookingColor2Id        String?
+  bookingColor2          VariantColor? @relation("BookingColor2", fields: [bookingColor2Id], references: [id], onDelete: SetNull)
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
