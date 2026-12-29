@@ -21,6 +21,40 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (user.role === "CAC") return <CacDashboard user={user} params={await searchParams} />;
   if (user.role === "SALES_OFFICER") return <SoDashboard user={user} params={await searchParams} />;
   if (user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER") return <TeamDashboard user={{ ...user, role: user.role }} />;
+  if (user.role === "USED_CARS") {
+    const scope = leadScope(user);
+    const count = (where: Prisma.LeadWhereInput) => countLeads({ AND: [scope, where] });
+    const [open, qualified, lost] = await Promise.all([
+      count({ status: { in: ["PENDING", "QUALIFIED"] } }),
+      count({ status: "QUALIFIED" }),
+      count({ status: "LOST" }),
+    ]);
+    const stats: Stat[] = [
+      { label: "Open used-car leads", value: open, icon: Clock, href: "/leads" },
+      { label: "Qualified", value: qualified, icon: CheckCircle2, href: "/leads?status=QUALIFIED" },
+      { label: "Lost", value: lost, icon: XCircle, href: "/leads?status=LOST" },
+    ];
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold">Welcome, {user.name.split(" ")[0]}</h1>
+        <p className="mt-1 text-sm text-slate-500">Signed in as <span className="font-medium text-slate-700">{ROLE_LABELS[user.role]}</span></p>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {stats.map((s) => {
+            const Icon = s.icon;
+            return (
+              <Link key={s.label} href={s.href!} className="card p-5 transition-shadow hover:shadow-md">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm text-slate-500">{s.label}</p>
+                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-brand-50 text-brand-600"><Icon size={18} /></span>
+                </div>
+                <p className="mt-3 text-3xl font-semibold">{s.value}</p>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
   if (user.role === "MARKETING_AGENT") {
     return (
       <div>

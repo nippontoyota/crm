@@ -2,10 +2,10 @@
 
 import { useActionState, useEffect } from "react";
 import { Car } from "lucide-react";
-import { Drawer, DrawerFooter, FormError, submitKeepingValues, type FormState } from "@/components/ui";
+import { Drawer, DrawerFooter, Field, FormError, Select, submitKeepingValues, type FormState } from "@/components/ui";
 import type { QualifiedOptions } from "@/lib/lead-form-options";
 import { markUsedCar } from "../actions";
-import { FollowUpFields, HandOverFields, ReplacementTradeInFields, type QualifiedDefaults } from "../qualified-fields";
+import { ReplacementTradeInFields, type QualifiedDefaults } from "../qualified-fields";
 
 export function UsedCarButton({ onClick }: { onClick: () => void }) {
   return (
@@ -38,15 +38,22 @@ function UsedCarForm({ leadId, options, defaults, today, onDone }: {
           <ReplacementTradeInFields errors={errors} defaults={defaults} today={today} />
         </fieldset>
         <fieldset className="space-y-4">
-          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Hand over to Team Leader</legend>
-          <HandOverFields options={options} errors={errors} defaults={defaults} />
-        </fieldset>
-        <fieldset className="space-y-4">
-          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Follow-up</legend>
-          <FollowUpFields errors={errors} defaults={defaults} today={today} />
+          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Hand over</legend>
+          <p className="text-xs text-slate-500">This lead moves out of your queue and into the Used Cars queue, which is shared across all branches.</p>
+          <Field label="Branch" name="branchId" error={errors.branchId} required
+            hint={options.branches.length === 0 ? "No branches configured. Ask the admin to add them." : undefined}>
+            <Select
+              name="branchId"
+              defaultValue={defaults.branchId ?? ""}
+              options={options.branches.map((b) => ({ value: b.id, label: b.name }))}
+            />
+          </Field>
+          <Field label="Remarks" name="remarks" error={errors.remarks}>
+            <textarea id="remarks" name="remarks" rows={3} defaultValue={defaults.remarks} className="input" />
+          </Field>
         </fieldset>
       </div>
-      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Qualified" />
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Send to Used Cars" />
     </form>
   );
 }

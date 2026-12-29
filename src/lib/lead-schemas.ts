@@ -57,9 +57,6 @@ export const UsedCarSchema = z
     tradeInKm: z.string({ message: "Enter km driven" }).min(1, "Enter km driven"),
     tradeInOwnership: optionalString(),
     branchId: z.string({ message: "Select the branch" }).min(1, "Select the branch"),
-    teamLeaderId: z.string({ message: "Select the Team Leader" }).min(1, "Select the Team Leader"),
-    leadCategory: z.enum(LEAD_CATEGORIES, { message: "Select Hot, Warm or Cold" }),
-    nextFollowUp: followUpDate,
     remarks: optionalString(z.string().max(1000)),
   })
   .superRefine((d, ctx) => validateTradeIn(d, ctx));

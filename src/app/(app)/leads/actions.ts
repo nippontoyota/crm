@@ -142,40 +142,32 @@ export async function markUsedCar(_: FormState, fd: FormData): Promise<FormState
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) } as const;
   const d = parsed.data;
 
-  const tl = await prisma.user.findUnique({
-    where: { id: d.teamLeaderId },
-    select: { id: true, name: true, role: true, isActive: true, branchId: true },
-  });
-  if (!tl || tl.role !== "TEAM_LEADER" || !tl.isActive || tl.branchId !== d.branchId)
-    return { fieldErrors: { teamLeaderId: "Select a Team Leader from this branch" } } as const;
+  const branch = await prisma.branch.findUnique({ where: { id: d.branchId }, select: { id: true, name: true, isActive: true } });
+  if (!branch || !branch.isActive) return { fieldErrors: { branchId: "Select an active branch" } } as const;
 
   const now = new Date();
-  const nextFollowUpAt = fromDateInput(d.nextFollowUp);
-  const changedTL = lead.teamLeaderId !== d.teamLeaderId;
-  const tlHandOff = changedTL
-    ? {
-        salesOfficerId: null, soStatus: null, soAssignedAt: null, soReason: null, soDetail: null, soRemarks: null,
-        soNextFollowUpAt: null, soLastActionAt: null,
-      }
-    : {};
+  // Used-car leads leave the regular TL/SO pipeline. Everything under that stage is cleared out.
+  const handOff = {
+    teamLeaderId: null, salesOfficerId: null, soStatus: null, soAssignedAt: null, soReason: null, soDetail: null,
+    soRemarks: null, soNextFollowUpAt: null, soLastActionAt: null,
+  };
 
   await prisma.$transaction([
     prisma.lead.update({
       where: { id: leadId },
       data: {
-        ...tlHandOff,
+        ...handOff,
         status: "QUALIFIED",
         qualifiedAt: lead.qualifiedAt ?? now,
         tradeIn: "Yes",
+        isUsedCar: true,
         tradeInMake: d.tradeInMake,
         tradeInModel: d.tradeInModel,
         tradeInYear: Number(d.tradeInYear),
         tradeInKm: Number(String(d.tradeInKm).replace(/,/g, "")),
         tradeInOwnership: d.tradeInOwnership ?? null,
         branchId: d.branchId,
-        teamLeaderId: d.teamLeaderId,
-        leadCategory: d.leadCategory,
-        nextFollowUpAt,
+        nextFollowUpAt: null,
         lastRemarks: d.remarks ?? null,
         lastActionAt: now,
         pendingReason: null,
@@ -186,15 +178,13 @@ export async function markUsedCar(_: FormState, fd: FormData): Promise<FormState
     prisma.leadActivity.create({
       data: {
         leadId, userId: user.id, type: "QUALIFIED", createdAt: now,
-        reason: changedTL ? TL_ASSIGNED : null,
-        detail: `Team Leader: ${tl.name} · Used car`,
+        detail: `Used car · ${branch.name}`,
         remarks: d.remarks ?? null,
-        nextFollowUpAt,
       },
     }),
   ]);
   revalidateLeads(leadId);
-  return { ok: true, message: `${leadNo(leadId)} marked Qualified (Used car)` };
+  return { ok: true, message: `${leadNo(leadId)} sent to Used Cars (${branch.name})` };
 }
 
 export async function markPending(_: FormState, fd: FormData): Promise<FormState> {
@@ -501,10 +491,19 @@ async function parseUploadFile(fileValue: FormDataEntryValue | null, includeUnas
   if (!mapped.has("name") || !mapped.has("phone"))
     return { error: "The first row must have column headings, including “Name” and “Phone”. Download the template to see the format." };
 
-  const models = await prisma.carModel.findMany({ select: { id: true, name: true } });
+  const [models, dbSources, dbSubSources] = await Promise.all([
+    prisma.carModel.findMany({ select: { id: true, name: true } }),
+    prisma.source.findMany({ where: { isActive: true }, select: { name: true } }),
+    prisma.subSource.findMany({ where: { isActive: true, source: { isActive: true } }, select: { name: true, source: { select: { name: true } } } }),
+  ]);
   const modelByName = new Map(models.map((model) => [model.name.toLowerCase(), model]));
   const sourceByName = new Map(LEAD_SOURCES.map((source) => [source.toLowerCase(), source]));
   const subSourceByName = new Map(TELE_IN_SUB_SOURCES.map(source => [source.toLowerCase(), source]));
+  /** Admin-managed sources from Settings → Sources. If empty, DB-source validation is skipped. */
+  const dbSourceByName = new Map(dbSources.map(s => [s.name.toLocaleLowerCase("en-US"), s.name]));
+  const dbSubByName = new Map<string, { name: string; sourceName: string }>(
+    dbSubSources.map(sub => [sub.name.toLocaleLowerCase("en-US"), { name: sub.name, sourceName: sub.source.name }]),
+  );
   const rows: ParsedUploadRow[] = [];
   const failed: { row: number; reason: string }[] = [];
   let totalRows = 0;
@@ -521,8 +520,22 @@ async function parseUploadFile(fileValue: FormDataEntryValue | null, includeUnas
     if (!values.phone) return void failed.push({ row: rowNumber, reason: "Phone is empty" });
     if (!isValidPhone(phone)) return void failed.push({ row: rowNumber, reason: `Invalid phone “${values.phone}”` });
     const rawSource = (values.source ?? "").toLowerCase();
+    const rawSubSource = (values.leadSubSource ?? "").toLowerCase();
+    // Admin-managed Source/SubSource (Settings → Sources) wins. We only enforce the DB match when the admin has set any up.
+    if (dbSourceByName.size && values.source) {
+      if (!dbSourceByName.has(rawSource)) {
+        return void failed.push({ row: rowNumber, reason: `Source "${values.source}" is not configured in Settings → Sources. Add it there or correct the spelling.` });
+      }
+      if (values.leadSubSource) {
+        const sub = dbSubByName.get(rawSubSource);
+        if (!sub) return void failed.push({ row: rowNumber, reason: `Sub-source "${values.leadSubSource}" is not configured in Settings → Sources.` });
+        if (sub.sourceName.toLocaleLowerCase("en-US") !== rawSource) {
+          return void failed.push({ row: rowNumber, reason: `Sub-source "${values.leadSubSource}" belongs to "${sub.sourceName}", not "${values.source}".` });
+        }
+      }
+    }
     const inferredSubSource = subSourceByName.get(rawSource) ?? LEGACY_TELE_IN_SUB_SOURCES[rawSource];
-    const leadSubSource = inferredSubSource ?? subSourceByName.get((values.leadSubSource ?? "").toLowerCase()) ?? null;
+    const leadSubSource = inferredSubSource ?? subSourceByName.get(rawSubSource) ?? null;
     const explicitSource = sourceByName.get(rawSource);
     const source = inferredSubSource || leadSubSource
       ? "Tele-in"

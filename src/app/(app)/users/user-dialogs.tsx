@@ -33,6 +33,7 @@ const ROLE_VALUE: Record<string, Role> = {
   "Team Leader": "TEAM_LEADER",
   "Sales Manager": "SALES_MANAGER",
   "Marketing Agent": "MARKETING_AGENT",
+  "Used Cars": "USED_CARS",
 };
 const ROLE_CHOICES = Object.keys(ROLE_VALUE);
 const ROLE_CHOICE: Partial<Record<Role, string>> = Object.fromEntries(Object.entries(ROLE_VALUE).map(([k, v]) => [v, k]));

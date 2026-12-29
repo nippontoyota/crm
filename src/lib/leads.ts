@@ -330,6 +330,9 @@ export function leadScope(user: { id: string; role: string }): Prisma.LeadWhereI
     case "SALES_MANAGER":
       // Every lead of the branch they manage.
       return { branch: { users: { some: { id: user.id, role: "SALES_MANAGER" } } } };
+    case "USED_CARS":
+      // A single Used Cars user sees every used-car hand-off across all branches.
+      return { isUsedCar: true };
     default:
       return { id: -1 };
   }

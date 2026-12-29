@@ -127,7 +127,7 @@ export function UploadForm({ cacs, subSourceCounts }: { cacs: { id: string; name
               setFileName(e.target.files?.[0]?.name ?? ""); setPreviewToken(""); setPage(1); setPreviewTab("all"); setDuplicateDecisions({});
             }} />
           </label>
-          <p className="mt-3 text-xs text-slate-500">Columns: <b>Name</b>, <b>Phone</b>, and <b>Source</b>. Enter a Tele-in sub-source such as FACEBOOK, or use CAC TeleOut. No separate Sub-source column is needed.{" "}
+          <p className="mt-3 text-xs text-slate-500">Columns: <b>Name</b>, <b>Phone</b>, <b>Source</b>, and <b>Sub-source</b>. If any admin-managed source is configured in Settings → Sources, rows whose Source or Sub-source don’t match get rejected in the preview with the reason.{" "}
             <a href="/api/leads/template" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline"><Download size={12} /> Download template</a>
           </p>
           <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-700">

@@ -18,6 +18,7 @@ enum Role {
   MARKETING_AGENT
   TEAM_LEADER
   SALES_MANAGER
+  USED_CARS
 }
 
 enum LeadStatus {
@@ -243,6 +244,8 @@ model Lead {
   tradeInYear      Int?
   tradeInKm        Int?
   tradeInOwnership String?
+  /// True when a CAC hands the lead to the Used Cars queue at qualification. Scoping key for role USED_CARS.
+  isUsedCar        Boolean   @default(false)
   icropMemo        String?
   icropCategory    String?
   icropSource      String?
@@ -317,6 +320,7 @@ model Lead {
   @@index([soNextFollowUpAt])
   @@index([phone])
   @@index([nextFollowUpAt])
+  @@index([isUsedCar])
 }
 
 /// Address hierarchy mirrored from i-CROP's State/District/City/Location dropdowns,

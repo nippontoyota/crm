@@ -53,6 +53,8 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }, { href: "/leads/new", label: "Add Lead", icon: Plus }] }];
     case "SALES_OFFICER":
       return [{ items: [dashboard, { href: "/notifications", label: "Notifications", icon: Bell, badge: counts.notifications, exact: true }, { href: "/leads", label: "My Leads", icon: List, exact: true }] }];
+    case "USED_CARS":
+      return [{ items: [dashboard, { href: "/leads", label: "Used Car Leads", icon: Car, exact: true }] }];
     case "TEAM_LEADER":
     case "SALES_MANAGER": {
       const items: Item[] = [dashboard];

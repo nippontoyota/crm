@@ -1,4 +1,4 @@
-import { cachedCacKpiCounts, cachedCacStatusTrend, countLeads } from "@/lib/lead-counts";
+import { cachedCacKpiCounts, countLeads } from "@/lib/lead-counts";
 import { prisma } from "@/lib/db";
 import { FollowUps } from "../leads/follow-ups/follow-ups";
 import Link from "next/link";
@@ -11,7 +11,6 @@ import { leadNo, leadSourceLabel } from "@/lib/lead-options";
 import { LeadsView, type LeadsSearchParams } from "../leads/leads-view";
 import { AddLeadForm } from "../leads/new/add-lead-form";
 import { markLeadNotification } from "./actions";
-import { StatusTrendChart } from "./lead-drill";
 
 type View = "fresh" | "followups" | "all" | "add" | "notifications";
 const VIEWS: View[] = ["fresh", "followups", "all", "add", "notifications"];
@@ -41,7 +40,7 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
   const month = startOfMonthIST();
 
   const day = todayIST();
-  const [fresh, dueToday, overdue, pending, qualified, lost, notificationCount, kpi, trend] = await Promise.all([
+  const [fresh, dueToday, overdue, pending, qualified, lost, notificationCount, kpi] = await Promise.all([
     count({ status: "FRESH" }),
     count({ ...open, nextFollowUpAt: { gte: today, lt: tomorrow } }),
     count({ ...open, nextFollowUpAt: { lt: today } }),
@@ -50,7 +49,6 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
     count({ status: "LOST", lastActionAt: { gte: month } }),
     prisma.leadNotification.count({ where: { recipientId: user.id } }),
     cachedCacKpiCounts(user.id, day),
-    cachedCacStatusTrend(user.id, day),
   ]);
   const notifications = view === "notifications"
     ? await prisma.leadNotification.findMany({ where: { recipientId: user.id }, orderBy: { createdAt: "desc" }, select: notificationSelect })
@@ -122,10 +120,6 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
             </Link>
           );
         })}
-      </div>
-
-      <div className="card mt-4">
-        <StatusTrendChart daily={trend.daily} monthly={trend.monthly} drill={trend.drill} />
       </div>
 
       <div className="mt-4">
