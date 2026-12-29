@@ -18,10 +18,11 @@ type Props = {
   cacCounts?: Record<"qualified" | "pending" | "overdue" | "upcoming", number>;
   visibleTabs?: { label: string; value: string; count: number }[];
   followUpPeriods?: { label: string; value: string }[];
+  showTestDriveFilter?: boolean;
 };
 
 export function LeadsPanel({ path, params, rows, total, page, statusLabels, showStatusFilter, range,
-  dateLabel, isAdmin = false, isAgent = false, cacs = [], emptyTitle, emptyDescription, className = "", visibleTabs, cacCounts, followUpPeriods }: Props) {
+  dateLabel, isAdmin = false, isAgent = false, cacs = [], emptyTitle, emptyDescription, className = "", visibleTabs, cacCounts, followUpPeriods, showTestDriveFilter = false }: Props) {
   const router = useRouter();
   const local = useLocalFilters();
   const qs = (patch: Record<string, string | undefined>) => listUrl(path, params, patch);
@@ -138,6 +139,13 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
+            {showTestDriveFilter && (
+              <select name="td" defaultValue={params.td ?? ""} className="input w-auto">
+                <option value="">Test drive · any</option>
+                <option value="yes">Test drive · Given</option>
+                <option value="no">Test drive · Not given</option>
+              </select>
+            )}
           </>
         )}
         {range && (
@@ -167,8 +175,8 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
             <Link href={qs({ from: "", to: "", page: undefined })} scroll={false} className="text-sm text-slate-500 hover:text-slate-800">All time</Link>
           </>
         )}
-        {(params.q || params.status || params.source || params.category || params.cac) && (
-          <Link href={qs({ q: undefined, status: undefined, source: undefined, category: undefined, cac: undefined, page: undefined })} className="text-sm text-slate-500 hover:text-slate-800">
+        {(params.q || params.status || params.source || params.category || params.cac || params.td) && (
+          <Link href={qs({ q: undefined, status: undefined, source: undefined, category: undefined, cac: undefined, td: undefined, page: undefined })} className="text-sm text-slate-500 hover:text-slate-800">
             Clear
           </Link>
         )}

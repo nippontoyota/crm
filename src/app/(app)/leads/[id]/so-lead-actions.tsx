@@ -11,7 +11,8 @@ type BookingSuffix = { id: string; name: string; colors: { id: string; name: str
 type BookingModel = { id: string; name: string; variants: BookingSuffix[] };
 type BookingDefaults = {
   modelId: string; suffix1Id: string; color1Id: string; suffix2Id: string; color2Id: string;
-  customerName: string; aadhaarPhone: string; secondPhone: string; address: string; amount: string; remarks: string;
+  customerName: string; aadhaarPhone: string; secondPhone: string; address: string;
+  pincode: string; panCard: string; amount: string; remarks: string;
 };
 
 function useDone(state: FormState, onDone: (m?: string) => void) {
@@ -143,6 +144,12 @@ function BookingForm({ leadId, catalog, defaults, onDone }: {
           </Field>
           <Field label="Customer address" name="address" error={errors.address} required className="sm:col-span-2">
             <textarea id="address" name="address" rows={2} defaultValue={defaults.address} className="input" />
+          </Field>
+          <Field label="Pincode" name="pincode" error={errors.pincode} required>
+            <input id="pincode" name="pincode" inputMode="numeric" maxLength={6} defaultValue={defaults.pincode} className="input" />
+          </Field>
+          <Field label="PAN Card no." name="panCard" error={errors.panCard} hint="e.g. ABCDE1234F">
+            <input id="panCard" name="panCard" maxLength={10} defaultValue={defaults.panCard} className="input uppercase" style={{ textTransform: "uppercase" }} />
           </Field>
         </div>
 

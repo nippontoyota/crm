@@ -6,9 +6,9 @@ import { currentTLLeadsMTD } from "@/lib/tl-assignments";
 import { prisma } from "@/lib/db";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
-import { leadSourceLabel } from "@/lib/lead-options";
 import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { DrillProvider, LeadCount, PieChart, type DrillLead } from "./lead-drill";
+import { ModelSourceEtbr } from "./model-source-etbr";
 
 /** E-T-B-R lead ids: Enquiries, Test drives done, Bookings (incl. those since retailed), Retails. */
 type Etbr = { e: number[]; t: number[]; b: number[]; r: number[] };
@@ -109,13 +109,8 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     map.set(key, c);
   };
   const bySo = new Map<string, Etbr>();
-  const byModel = new Map<string, Etbr>();
-  const bySource = new Map<string, Etbr>();
   for (const l of leads) {
     add(bySo, l.salesOfficerId!, l);
-    add(byModel, l.model?.name ?? "Not known", l);
-    add(bySource, leadSourceLabel(l.source, l.leadSubSource), l);
-    for (const source of l.additionalSources) add(bySource, source, l);
   }
   const soRows: Row[] = officers.map((o) => ({
     key: o.id,
@@ -141,9 +136,6 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   }));
   if (teamSize.has("none"))
     tlRows.push({ key: "none", label: "No Team Leader", sub: String(teamSize.get("none")), ...(byTl.get("none") ?? zero()) });
-
-  const sorted = (m: Map<string, Etbr>): Row[] =>
-    [...m].map(([k, v]) => ({ key: k, label: k, ...v })).sort((a, b) => b.e.length - a.e.length || a.label.localeCompare(b.label));
 
   /* ---------- Trade-in analysis ---------- */
   const byTradeIn = new Map<string, number[]>();
@@ -212,8 +204,20 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
         rows={soRows}
         empty={`No Sales Officers ${isManager ? "in this branch" : "in your team"} yet.`}
       />
-      <EtbrTable title="Model wise ETBR" firstColumn="Model" rows={sorted(byModel)} empty="No leads yet." />
-      <EtbrTable title="Source wise ETBR" firstColumn="Source" rows={sorted(bySource)} empty="No leads yet." />
+      <ModelSourceEtbr
+        officers={officers.map((o) => ({ id: o.id, name: o.name, isActive: o.isActive }))}
+        leads={leads.map((l) => ({
+          id: l.id,
+          salesOfficerId: l.salesOfficerId,
+          modelName: l.model?.name ?? null,
+          source: l.source,
+          leadSubSource: l.leadSubSource,
+          additionalSources: l.additionalSources,
+          testDriveDone: l.testDriveDone,
+          bookedAt: l.bookedAt,
+          retailedAt: l.retailedAt,
+        }))}
+      />
 
       <h2 className="mt-10 text-lg font-semibold">Trade-in analysis</h2>
       <div className="mt-3 grid gap-6 lg:grid-cols-3">

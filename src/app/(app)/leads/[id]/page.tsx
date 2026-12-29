@@ -104,6 +104,8 @@ export default async function LeadDetailPage({
     aadhaarPhone: lead.bookingAadhaarPhone ?? lead.phone,
     secondPhone: lead.bookingSecondPhone ?? "",
     address: lead.bookingAddress ?? [lead.address1, lead.address2, lead.address3].filter(Boolean).join(", "),
+    pincode: lead.bookingPincode ?? "",
+    panCard: lead.bookingPanCard ?? "",
     amount: lead.bookingAmount?.toString() ?? "",
     remarks: lead.soRemarks ?? "",
   };
@@ -286,6 +288,8 @@ export default async function LeadDetailPage({
               <Cell label="Phone linked to Aadhaar" value={lead.bookingAadhaarPhone} />
               <Cell label="Second phone" value={lead.bookingSecondPhone} />
               <Cell label="Customer address" value={lead.bookingAddress} />
+              <Cell label="Pincode" value={lead.bookingPincode} />
+              <Cell label="PAN Card no." value={lead.bookingPanCard} />
               <Cell label="Booked model" value={lead.model?.name} />
               <Cell label="Suffix 1" value={lead.variant?.name} />
               <Cell label="Colour 1" value={lead.bookingColor1?.name} />

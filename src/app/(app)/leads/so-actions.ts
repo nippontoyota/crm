@@ -72,7 +72,7 @@ export async function markBooked(_: FormState, fd: FormData): Promise<FormState>
   const { user } = await assertSoCanAct(leadId);
   const parsed = BookedSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { customerName, aadhaarPhone, secondPhone, address, modelId, suffix1Id, color1Id, suffix2Id, color2Id, amount, remarks } = parsed.data;
+  const { customerName, aadhaarPhone, secondPhone, address, pincode, panCard, modelId, suffix1Id, color1Id, suffix2Id, color2Id, amount, remarks } = parsed.data;
   const normalizedAadhaarPhone = normalizePhone(aadhaarPhone);
   const phoneErrors: Record<string, string> = {};
   if (!isValidPhone(normalizedAadhaarPhone)) phoneErrors.aadhaarPhone = "Enter a valid 10-digit phone number";
@@ -133,6 +133,8 @@ export async function markBooked(_: FormState, fd: FormData): Promise<FormState>
         bookingAadhaarPhone: normalizedAadhaarPhone,
         bookingSecondPhone: secondPhone ?? null,
         bookingAddress: address,
+        bookingPincode: pincode,
+        bookingPanCard: panCard ?? null,
         bookingAmount: amountDecimal,
         bookingSecondVariantId: suffix2?.id ?? null,
         bookingColor1Id: color1?.id ?? null,
@@ -163,7 +165,7 @@ export async function cancelBooking(_: FormState, fd: FormData): Promise<FormSta
         soStatus: "BOOKING_CANCELLED", soReason: reason, soDetail: null, soRemarks: remarks ?? null,
         soNextFollowUpAt: null, soLastActionAt: now, bookedAt: null,
         bookingCustomerName: null, bookingAadhaarPhone: null, bookingSecondPhone: null,
-        bookingAddress: null, bookingAmount: null, bookingSecondVariantId: null,
+        bookingAddress: null, bookingPincode: null, bookingPanCard: null, bookingAmount: null, bookingSecondVariantId: null,
         bookingColor1Id: null, bookingColor2Id: null,
       },
     });

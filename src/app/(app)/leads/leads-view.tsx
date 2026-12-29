@@ -24,6 +24,8 @@ export type LeadsSearchParams = {
   from?: string; to?: string;
   /** Team Leader: leads CAC handed to me that I haven't passed to a Sales Officer yet. */
   toAssign?: string;
+  /** Test drive given — "yes" or "no". */
+  td?: string;
 };
 
 /** The lead date a list is filtered on, and what to call it. */
@@ -93,6 +95,8 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
     ] });
   } else if (params.source) and.push({ OR: [{ source: params.source }, { additionalSources: { has: params.source } }] });
   if (params.category) and.push({ leadCategory: params.category });
+  if (params.td === "yes") and.push({ testDriveDone: true });
+  else if (params.td === "no") and.push({ testDriveDone: false });
   if (isAdmin && params.cac) and.push(params.cac === "none" ? { cacId: null } : { cacId: params.cac });
 
   // Keep free-text searches (including phone numbers) out of the shared cache.
@@ -223,6 +227,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       params={structuredFollowUps ? { ...params, due: structuredFollowUps.tab, period: structuredFollowUps.mode } : params}
       {...{ path, rows, total, page, statusLabels, showStatusFilter, range,
       dateLabel: freshSales ? "Assigned on" : dateFilter?.label, isAdmin, isAgent, cacs, emptyTitle, emptyDescription, className, visibleTabs,
+      showTestDriveFilter: isSo && path === "/leads" && params.view !== "fresh",
       followUpPeriods: followUpPeriods?.map(({ value, label }) => ({ value, label })) }} />
   );
 }

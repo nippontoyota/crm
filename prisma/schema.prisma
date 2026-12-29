@@ -304,6 +304,8 @@ model Lead {
   bookingSecondPhone     String?
   bookingAddress         String?
   bookingAmount          Decimal?
+  bookingPanCard         String?
+  bookingPincode         String?
   bookingSecondVariantId String?
   bookingSecondVariant   Variant?      @relation("BookingSecondVariant", fields: [bookingSecondVariantId], references: [id], onDelete: SetNull)
   bookingColor1Id        String?
