@@ -1,4 +1,4 @@
-import { countLeads } from "@/lib/lead-counts";
+import { cachedCacKpiCounts, cachedCacStatusTrend, countLeads } from "@/lib/lead-counts";
 import { prisma } from "@/lib/db";
 import { FollowUps } from "../leads/follow-ups/follow-ups";
 import Link from "next/link";
@@ -11,6 +11,7 @@ import { leadNo, leadSourceLabel } from "@/lib/lead-options";
 import { LeadsView, type LeadsSearchParams } from "../leads/leads-view";
 import { AddLeadForm } from "../leads/new/add-lead-form";
 import { markLeadNotification } from "./actions";
+import { StatusTrendChart } from "./lead-drill";
 
 type View = "fresh" | "followups" | "all" | "add" | "notifications";
 const VIEWS: View[] = ["fresh", "followups", "all", "add", "notifications"];
@@ -18,6 +19,9 @@ const VIEWS: View[] = ["fresh", "followups", "all", "add", "notifications"];
 const notificationSelect = {
   id: true,
   createdAt: true,
+  message: true,
+  enquiryDetail: true,
+  enquiryPhone: true,
   lead: { select: { id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true } },
   matchedLead: { select: { id: true, name: true, phone: true, source: true, leadSubSource: true, additionalSources: true, status: true } },
 } satisfies Prisma.LeadNotificationSelect;
@@ -36,7 +40,8 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
   const tomorrow = startOfTomorrowIST();
   const month = startOfMonthIST();
 
-  const [fresh, dueToday, overdue, pending, qualified, lost, notificationCount] = await Promise.all([
+  const day = todayIST();
+  const [fresh, dueToday, overdue, pending, qualified, lost, notificationCount, kpi, trend] = await Promise.all([
     count({ status: "FRESH" }),
     count({ ...open, nextFollowUpAt: { gte: today, lt: tomorrow } }),
     count({ ...open, nextFollowUpAt: { lt: today } }),
@@ -44,6 +49,8 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
     count({ status: "QUALIFIED", qualifiedAt: { gte: month } }),
     count({ status: "LOST", lastActionAt: { gte: month } }),
     prisma.leadNotification.count({ where: { recipientId: user.id } }),
+    cachedCacKpiCounts(user.id, day),
+    cachedCacStatusTrend(user.id, day),
   ]);
   const notifications = view === "notifications"
     ? await prisma.leadNotification.findMany({ where: { recipientId: user.id }, orderBy: { createdAt: "desc" }, select: notificationSelect })
@@ -81,6 +88,17 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
         ))}
       </div>
 
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="card px-3 py-2">
+          <p className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500">Used car (month)</p>
+          <p className="text-xl font-semibold leading-tight">{kpi.usedCarMonth}</p>
+        </div>
+        <div className="card px-3 py-2">
+          <p className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500">MTD assigned</p>
+          <p className="text-xl font-semibold leading-tight">{kpi.mtdAssigned}</p>
+        </div>
+      </div>
+
       <div className="mt-4 flex flex-wrap gap-2">
         {actions.map((a) => {
           const Icon = a.icon;
@@ -104,6 +122,10 @@ export async function CacDashboard({ user, params }: { user: { id: string; name:
             </Link>
           );
         })}
+      </div>
+
+      <div className="card mt-4">
+        <StatusTrendChart daily={trend.daily} monthly={trend.monthly} drill={trend.drill} />
       </div>
 
       <div className="mt-4">
@@ -149,7 +171,7 @@ function Notifications({ rows }: { rows: NotificationItem[] }) {
       <article key={notification.id} className="card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-slate-900">A previous pending lead has a new enquiry</p>
+            <p className="font-semibold text-slate-900">{notification.message || "A previous pending lead has a new enquiry"}</p>
             <p className="mt-1 text-xs text-slate-500">{formatDateTime(notification.createdAt)}</p>
           </div>
           <form action={markLeadNotification.bind(null, notification.id)}>
@@ -158,17 +180,25 @@ function Notifications({ rows }: { rows: NotificationItem[] }) {
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-md bg-slate-50 p-3">
-            <p className="text-xs font-medium text-slate-500">Existing pending lead</p>
+            <p className="text-xs font-medium text-slate-500">Existing lead</p>
             <Link href={`/leads/${notification.matchedLead.id}`} className="mt-1 inline-block font-medium text-brand-700 hover:underline">
               {leadNo(notification.matchedLead.id)} · {notification.matchedLead.name}
             </Link>
             <p className="mt-1 text-sm text-slate-600">{notification.matchedLead.phone} · {leadSourceLabel(notification.matchedLead.source, notification.matchedLead.leadSubSource, notification.matchedLead.additionalSources)}</p>
           </div>
-          <div className="rounded-md border border-slate-200 p-3">
-            <p className="text-xs font-medium text-slate-500">New enquiry</p>
-            <p className="mt-1 font-medium text-slate-800">{leadNo(notification.lead.id)} · {notification.lead.name}</p>
-            <p className="mt-1 text-sm text-slate-600">{notification.lead.phone} · {leadSourceLabel(notification.lead.source, notification.lead.leadSubSource, notification.lead.additionalSources)}</p>
-          </div>
+          {notification.lead ? (
+            <div className="rounded-md border border-slate-200 p-3">
+              <p className="text-xs font-medium text-slate-500">New enquiry</p>
+              <p className="mt-1 font-medium text-slate-800">{leadNo(notification.lead.id)} · {notification.lead.name}</p>
+              <p className="mt-1 text-sm text-slate-600">{notification.lead.phone} · {leadSourceLabel(notification.lead.source, notification.lead.leadSubSource, notification.lead.additionalSources)}</p>
+            </div>
+          ) : (
+            <div className="rounded-md border border-slate-200 p-3">
+              <p className="text-xs font-medium text-slate-500">New enquiry (not created)</p>
+              <p className="mt-1 font-medium text-slate-800">{notification.enquiryDetail || "Enquiry blocked by a duplicate rule"}</p>
+              {notification.enquiryPhone && <p className="mt-1 text-sm text-slate-600">{notification.enquiryPhone}</p>}
+            </div>
+          )}
         </div>
       </article>
     ))}

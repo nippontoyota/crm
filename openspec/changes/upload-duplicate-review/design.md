@@ -36,7 +36,7 @@ Excel preview and upload currently parse the workbook independently, and `create
 
 8. **Record prior terminal outcomes in lead history.** Read both CAC `status` and Sales Officer `soStatus` from the CRM match. If either indicates Lost, or the sales stage is Retailed, attach a concise prior-outcome remark to the new lead's existing CREATED activity. Rejected rows receive no activity.
 
-9. **Persist pending-lead notifications.** During the same lead-creation transaction, create a `LeadNotification` for the CAC assigned to the matched lead when its CAC status is Pending. Store references to both leads, render the notification in the CAC dashboard, and delete only the notification row when marked.
+9. **Persist repeat-enquiry notifications.** During the same lead-creation transaction, compare the accepted incoming source with the matched lead's recorded source provenance. For a source not already recorded, notify the assigned Sales Officer and Team Leader independently. Preserve the existing behavior of notifying the assigned CAC when the matched lead's CAC status is Pending. Store a notification per recipient and references to both leads. Make notifications visible and markable to CACs, Sales Officers, and Team Leaders; marking deletes only that recipient's notification row.
 
 ## Risks / Trade-offs
 
@@ -47,4 +47,4 @@ Excel preview and upload currently parse the workbook independently, and `create
 
 ## Migration Plan
 
-Apply the additive `additionalSources` column and `LeadNotification` table before deploying the updated application. Deploy the review UI, CAC notification view, and server validation together. Rollback can remove the review flow; source values already recorded remain available as provenance, and notifications can be cleared with their leads or by the CAC Mark action.
+Apply the additive `additionalSources` column and `LeadNotification` table before deploying the updated application. Deploy the review UI, role-aware repeat-enquiry notification views, and server validation together. Rollback can remove the review flow; source values already recorded remain available as provenance, and notifications can be cleared with their leads or by an assigned user's Mark action.

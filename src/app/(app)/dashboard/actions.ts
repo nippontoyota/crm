@@ -6,7 +6,8 @@ import { assertRole } from "@/lib/auth";
 
 export async function markLeadNotification(id: string, _formData: FormData) {
   void _formData;
-  const user = await assertRole("CAC");
+  const user = await assertRole("CAC", "SALES_OFFICER", "TEAM_LEADER");
   await prisma.leadNotification.deleteMany({ where: { id, recipientId: user.id } });
   revalidatePath("/dashboard");
+  revalidatePath("/notifications");
 }

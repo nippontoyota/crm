@@ -1,6 +1,6 @@
 "use client";
 
-import { categories, methods, nextMethods, sources, makers, labels } from "@/lib/icrop";
+import { makers, labels } from "@/lib/icrop";
 import { useEffect, useState } from "react";
 import { ChoiceGroup, Field, Select } from "@/components/ui";
 import {
@@ -12,14 +12,14 @@ import type { QualifiedOptions } from "@/lib/lead-form-options";
 export type QualifiedDefaults = Partial<Record<
   | "modelId" | "variantId" | "customerProfile" | "leadCategory" | "customerLocation" | "nearestRto" | "purchasePlan"
   | "finance" | "testDriveType" | "tradeIn" | "tradeInMake" | "tradeInModel" | "tradeInYear" | "tradeInKm"
-  | "icropMemo" | "icropCategory" | "icropSource" | "icropSubSource" | "icropContact" | "icropNext"
-  | "tradeInOwnership" | "branchId" | "teamLeaderId"
+  | "tradeInOwnership" | "branchId" | "teamLeaderId" | "nextFollowUp" | "remarks"
   | "title" | "firstName" | "lastName" | "customerCategory" | "customerSubCategory1" | "organizationName"
   | "address1" | "address2" | "address3" | "geoStateId" | "geoDistrictId" | "geoCityId" | "geoLocationId",
   string
 >>;
 
 type GeoOption = { id: string; name: string };
+type FieldErrors = Record<string, string>;
 
 /** A <select> that loads its options from a geo API route once its parent value is chosen. */
 function GeoSelect({
@@ -45,26 +45,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** The "Qualified" questions, shared by the lead action drawer and the CAC "Add lead" page. */
-export function QualifiedFields({
-  options, errors = {}, defaults = {}, today, handOver = true,
-}: {
-  options: QualifiedOptions; errors?: Record<string, string>; defaults?: QualifiedDefaults; today: string;
-  /** Ask for branch & Sales Officer (off when a Sales Officer adds their own lead). */
-  handOver?: boolean;
+function CodeSelect({ name, label, error, options, initial = "", parent, onChange }: {
+  name: string; label: string; error?: string; options: Record<string, string>;
+  initial?: string; parent?: string; onChange?: (value: string) => void;
 }) {
-  const [modelId, setModelId] = useState(defaults.modelId ?? "");
-  const [variantId, setVariantId] = useState(defaults.variantId ?? "");
-  const [maker, setMaker] = useState(defaults.tradeInMake ?? "");
-  const [source, setSource] = useState(defaults.icropSource ?? "");
-  const models = makers[maker]?.choices ?? {};
-  const subs = sources[source]?.choices ?? {};
-  const select = (name: keyof QualifiedDefaults, label: string, options: Record<string, string>,
-    change?: (value: string) => void, parent?: string, initial = defaults[name]) => (
-    <Field name={name} label={label} error={errors[name]} required>
+  return (
+    <Field name={name} label={label} error={error} required>
       <select key={parent} id={name} name={name} className="input" required
-        disabled={!Object.keys(options).length} defaultValue={initial ?? ""}
-        onChange={e => change?.(e.target.value)}>
+        disabled={!Object.keys(options).length} defaultValue={initial}
+        onChange={e => onChange?.(e.target.value)}>
         <option value="">Select {label.toLowerCase()}</option>
         {Object.entries(options).map(([code, text]) => (
           <option key={code} value={code}>
@@ -74,13 +63,93 @@ export function QualifiedFields({
       </select>
     </Field>
   );
-  const [tradeIn, setTradeIn] = useState(defaults.tradeIn ?? "");
+}
+
+/** i-CROP Replacement / used-car trade-in fields, shared by Qualified and Used car forms. */
+export function ReplacementTradeInFields({ errors = {}, defaults = {}, today }: {
+  errors?: FieldErrors; defaults?: QualifiedDefaults; today: string;
+}) {
+  const [maker, setMaker] = useState(defaults.tradeInMake ?? "");
+  const models = makers[maker]?.choices ?? {};
+  return (
+    <div className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+      <CodeSelect name="tradeInMake" label="Maker" error={errors.tradeInMake}
+        options={labels(makers)} initial={maker} onChange={setMaker} />
+      <CodeSelect name="tradeInModel" label="Model" error={errors.tradeInModel}
+        options={models} parent={maker} initial={maker === defaults.tradeInMake ? defaults.tradeInModel ?? "" : ""} />
+      {maker && !Object.keys(models).length && <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+        No models listed for this maker. Check the live i-CROP model list before continuing.
+      </p>}
+      <Field label="KM driven" name="tradeInKm" error={errors.tradeInKm} required>
+        <input id="tradeInKm" name="tradeInKm" type="number" min="0" max="2000000" defaultValue={defaults.tradeInKm} className="input" />
+      </Field>
+      <CodeSelect name="tradeInYear" label="Model Year" error={errors.tradeInYear}
+        options={Object.fromEntries(Array.from({ length: Number(today.slice(0, 4)) - 1997 }, (_, i) => [1998 + i, String(1998 + i)]))}
+        initial={defaults.tradeInYear} />
+      <Field label="Ownership type" name="tradeInOwnership" error={errors.tradeInOwnership} className="sm:col-span-2">
+        <ChoiceGroup name="tradeInOwnership" options={OWNERSHIP_TYPES} defaultValue={defaults.tradeInOwnership} columns={4} />
+      </Field>
+    </div>
+  );
+}
+
+/** Branch and Team Leader handover fields, shared by Qualified and Used car forms. */
+export function HandOverFields({ options, errors = {}, defaults = {} }: {
+  options: QualifiedOptions; errors?: FieldErrors; defaults?: QualifiedDefaults;
+}) {
   const [branchId, setBranchId] = useState(defaults.branchId ?? "");
   const [tlId, setTlId] = useState(defaults.teamLeaderId ?? "");
-
-  const variants = options.models.find((m) => m.id === modelId)?.variants ?? [];
   const teamLeaders = options.branches.find((b) => b.id === branchId)?.teamLeaders ?? [];
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Branch" name="branchId" error={errors.branchId} required
+        hint={options.branches.length === 0 ? "No branches configured. Ask the admin to add them." : undefined}>
+        <Select name="branchId" value={branchId} onChange={(v) => { setBranchId(v); setTlId(""); }}
+          options={options.branches.map((b) => ({ value: b.id, label: b.name }))} />
+      </Field>
+      <Field label="Team Leader" name="teamLeaderId" error={errors.teamLeaderId} required
+        hint={branchId && teamLeaders.length === 0 ? "No active Team Leaders in this branch." : "MTD counts leads qualified from the 1st of this month through today (IST)."}>
+        <Select name="teamLeaderId" value={tlId} onChange={setTlId} disabled={!branchId || teamLeaders.length === 0}
+          placeholder={branchId ? "Select…" : "Select branch first"}
+          options={teamLeaders.map((t) => ({
+            value: t.id,
+            label: `${t.name} · ${t.mtdLeads} ${t.mtdLeads === 1 ? "lead" : "leads"} MTD`,
+          }))} />
+      </Field>
+    </div>
+  );
+}
 
+/** Lead category, next follow-up date, and remarks, shared by Qualified and Used car forms. */
+export function FollowUpFields({ errors = {}, defaults = {}, today }: {
+  errors?: FieldErrors; defaults?: QualifiedDefaults; today: string;
+}) {
+  return (
+    <>
+      <Field label="Lead category" name="leadCategory" error={errors.leadCategory} required>
+        <ChoiceGroup name="leadCategory" options={LEAD_CATEGORIES} defaultValue={defaults.leadCategory} />
+      </Field>
+      <Field label="Next follow-up date" name="nextFollowUp" error={errors.nextFollowUp} required>
+        <input id="nextFollowUp" name="nextFollowUp" type="date" min={today} defaultValue={defaults.nextFollowUp} className="input sm:w-1/2" />
+      </Field>
+      <Field label="Remarks" name="remarks" error={errors.remarks}>
+        <textarea id="remarks" name="remarks" rows={3} defaultValue={defaults.remarks} className="input" />
+      </Field>
+    </>
+  );
+}
+
+/** The "Qualified" questions, shared by the lead action drawer and the CAC "Add lead" page. */
+export function QualifiedFields({
+  options, errors = {}, defaults = {}, today, handOver = true,
+}: {
+  options: QualifiedOptions; errors?: FieldErrors; defaults?: QualifiedDefaults; today: string;
+  /** Ask for branch & Sales Officer (off when a Sales Officer adds their own lead). */
+  handOver?: boolean;
+}) {
+  const [modelId, setModelId] = useState(defaults.modelId ?? "");
+  const [variantId, setVariantId] = useState(defaults.variantId ?? "");
+  const [tradeIn, setTradeIn] = useState(defaults.tradeIn ?? "");
   const [customerCategory, setCustomerCategory] = useState(defaults.customerCategory ?? "");
   const [customerSubCategory1, setCustomerSubCategory1] = useState(defaults.customerSubCategory1 ?? "");
   const subCategories = customerCategory ? CUSTOMER_SUBCATEGORIES[customerCategory as keyof typeof CUSTOMER_SUBCATEGORIES] ?? [] : [];
@@ -108,6 +177,8 @@ export function QualifiedFields({
     fetch(`/api/geo/locations?cityId=${geoCityId}`).then((r) => r.json()).then(setLocations).catch(() => setLocations([]));
   }, [geoCityId]);
 
+  const variants = options.models.find((m) => m.id === modelId)?.variants ?? [];
+
   return (
     <div className="space-y-8">
       <Section title="Interest">
@@ -117,7 +188,7 @@ export function QualifiedFields({
             <Select name="modelId" value={modelId} onChange={(v) => { setModelId(v); setVariantId(""); }}
               options={options.models.map((m) => ({ value: m.id, label: m.name }))} />
           </Field>
-          <Field label="Variant" name="variantId" error={errors.variantId} required={variants.length > 0}>
+          <Field label="Suffix" name="variantId" error={errors.variantId} required={variants.length > 0}>
             <Select name="variantId" value={variantId} onChange={setVariantId} disabled={!modelId || variants.length === 0}
               placeholder={!modelId ? "Select model first" : variants.length === 0 ? "No variants" : "Select…"}
               options={variants.map((v) => ({ value: v.id, label: v.name }))} />
@@ -214,71 +285,17 @@ export function QualifiedFields({
 
       <Section title="i-CROP">
         <Field label="Demand Structure" name="tradeIn" error={errors.tradeIn} required>
-          <ChoiceGroup name="tradeIn" options={TRADE_IN_OPTIONS} value={tradeIn} onChange={value => {
-            setTradeIn(value);
-            setMaker("");
-          }} />
+          <ChoiceGroup name="tradeIn" options={TRADE_IN_OPTIONS} value={tradeIn} onChange={setTradeIn} />
         </Field>
-        {tradeIn === "Replacement" && (
-          <div className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
-            {select("tradeInMake", "Maker", labels(makers), setMaker, undefined, maker)}
-            {select("tradeInModel", "Model", models, undefined, maker, maker === defaults.tradeInMake ? defaults.tradeInModel : "")}
-            {maker && !Object.keys(models).length && <p role="alert" className="text-sm text-red-700 sm:col-span-2">
-              No models listed for this maker. Check the live i-CROP model list before continuing.
-            </p>}
-            <Field label="KM driven" name="tradeInKm" error={errors.tradeInKm} required>
-              <input id="tradeInKm" name="tradeInKm" type="number" min="0" max="2000000" defaultValue={defaults.tradeInKm} className="input" />
-            </Field>
-            {select("tradeInYear", "Model Year", Object.fromEntries(Array.from({ length: Number(today.slice(0,4)) - 1997 },
-              (_, i) => [1998 + i, String(1998 + i)])))}
-            <Field label="Ownership type" name="tradeInOwnership" error={errors.tradeInOwnership} className="sm:col-span-2">
-              <ChoiceGroup name="tradeInOwnership" options={OWNERSHIP_TYPES} defaultValue={defaults.tradeInOwnership} columns={4} />
-            </Field>
-          </div>
-        )}
-        <Field label="Activity Memo" name="icropMemo" error={errors.icropMemo} required>
-          <textarea id="icropMemo" name="icropMemo" defaultValue={defaults.icropMemo} rows={3} className="input" required maxLength={1000} />
-        </Field>
-        {select("icropCategory", "Follow-up Category", categories)}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {select("icropSource", "Mode/Source", labels(sources), setSource)}
-          {select("icropSubSource", "Sub-source", subs, undefined, source,
-            Object.keys(subs).length === 1 ? Object.keys(subs)[0] : source === defaults.icropSource ? defaults.icropSubSource : "")}
-          {select("icropContact", "Contact Method", methods)}
-          <Field label="Status" name="icropStatus"><input className="input" id="icropStatus" readOnly value="Continue" /></Field>
-          {select("icropNext", "Next Activity", nextMethods)}
-        </div>
+        {tradeIn === "Replacement" && <ReplacementTradeInFields errors={errors} defaults={defaults} today={today} />}
       </Section>
 
       {handOver && <Section title="Hand over to Team Leader">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Branch" name="branchId" error={errors.branchId} required
-            hint={options.branches.length === 0 ? "No branches configured. Ask the admin to add them." : undefined}>
-            <Select name="branchId" value={branchId} onChange={(v) => { setBranchId(v); setTlId(""); }}
-              options={options.branches.map((b) => ({ value: b.id, label: b.name }))} />
-          </Field>
-          <Field label="Team Leader" name="teamLeaderId" error={errors.teamLeaderId} required
-            hint={branchId && teamLeaders.length === 0 ? "No active Team Leaders in this branch." : "MTD counts leads qualified from the 1st of this month through today (IST)."}>
-            <Select name="teamLeaderId" value={tlId} onChange={setTlId} disabled={!branchId || teamLeaders.length === 0}
-              placeholder={branchId ? "Select…" : "Select branch first"}
-              options={teamLeaders.map((t) => ({
-                value: t.id,
-                label: `${t.name} · ${t.mtdLeads} ${t.mtdLeads === 1 ? "lead" : "leads"} MTD`,
-              }))} />
-          </Field>
-        </div>
+        <HandOverFields options={options} errors={errors} defaults={defaults} />
       </Section>}
 
       <Section title="Follow-up">
-        <Field label="Lead category" name="leadCategory" error={errors.leadCategory} required>
-          <ChoiceGroup name="leadCategory" options={LEAD_CATEGORIES} defaultValue={defaults.leadCategory} />
-        </Field>
-        <Field label="Next follow-up date" name="nextFollowUp" error={errors.nextFollowUp} required>
-          <input id="nextFollowUp" name="nextFollowUp" type="date" min={today} className="input sm:w-1/2" />
-        </Field>
-        <Field label="Remarks" name="remarks" error={errors.remarks}>
-          <textarea id="remarks" name="remarks" rows={3} className="input" />
-        </Field>
+        <FollowUpFields errors={errors} defaults={defaults} today={today} />
       </Section>
     </div>
   );

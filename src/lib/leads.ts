@@ -1,5 +1,6 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import type { LeadStatus, Prisma } from "@prisma/client";
+import { evaluateDuplicateEnquiry, type DuplicateActor, type DuplicateNotification, type MatchedLeadForPolicy } from "./duplicate-policy";
 import { leadSourceLabel, LEGACY_TELE_IN_SUB_SOURCES, TELE_IN_SUB_SOURCES } from "./lead-options";
 import { prisma } from "./db";
 
@@ -98,33 +99,68 @@ export async function getAssignedCacIds(inputs: NewLeadInput[], assignment: Assi
   });
 }
 
-/** Creates leads, assigns them to CAC users and writes the activity history. Returns the new lead ids. */
+export type CreateLeadsRejection = { index: number; phone: string; message: string };
+export type CreateLeadsResult = { ids: number[]; rejected: CreateLeadsRejection[] };
+
+async function emitNotifications(
+  tx: Prisma.TransactionClient,
+  notifications: DuplicateNotification[],
+  leadId: number | null,
+) {
+  for (const notification of notifications) {
+    const key = {
+      recipientId: notification.recipientId,
+      matchedLeadId: notification.matchedLeadId,
+      type: notification.type,
+      enquiryPhone: notification.enquiryPhone,
+    };
+    await tx.leadNotification.upsert({
+      where: { recipientId_matchedLeadId_type_enquiryPhone: key },
+      update: leadId ? { leadId, message: notification.message, enquiryDetail: notification.enquiryDetail } : {},
+      create: { ...key, leadId, message: notification.message, enquiryDetail: notification.enquiryDetail },
+    });
+  }
+}
+
+/** Creates leads, assigns them to CAC users and writes the activity history. Returns created ids and policy rejections. */
 export async function createLeads(
   inputs: NewLeadInput[],
   opts: {
     assignment: Assignment;
     createdById?: string | null;
+    /** Acting user for duplicate/ownership restrictions; null means external intake. */
+    actor?: DuplicateActor;
     uploadId?: string;
     uploadRecord?: Omit<Prisma.LeadUploadUncheckedCreateInput, "id" | "createdAt">;
     extra?: Partial<Prisma.LeadUncheckedCreateInput>;
     matchExistingSource?: boolean;
     assignedCacIds?: (string | null)[];
     createdRemarks?: (string | null)[];
-    notifyPendingDuplicates?: boolean;
   },
-): Promise<number[]> {
-  if (inputs.length === 0) return [];
+): Promise<CreateLeadsResult> {
+  if (inputs.length === 0) return { ids: [], rejected: [] };
+  if (opts.assignedCacIds && opts.assignedCacIds.length !== inputs.length)
+    throw new Error("CAC assignment count does not match uploaded leads");
 
   // A phone match keeps the source already recorded for that customer. This also
   // makes source based assignment use the same source shown in the final lead.
   const phones = [...new Set(inputs.map((i) => i.phone))];
   const existing = await prisma.lead.findMany({
     where: { phone: { in: phones } },
-    select: { id: true, phone: true, source: true, leadSubSource: true, additionalSources: true, status: true, cacId: true },
+    select: {
+      id: true, phone: true, source: true, leadSubSource: true, additionalSources: true,
+      status: true, soStatus: true, cacId: true, salesOfficerId: true, teamLeaderId: true, branchId: true,
+    },
     orderBy: { id: "desc" },
   });
   const existingByPhone = new Map<string, (typeof existing)[number]>();
-  for (const lead of existing) if (!existingByPhone.has(lead.phone)) existingByPhone.set(lead.phone, lead);
+  const matchesByPhone = new Map<string, MatchedLeadForPolicy[]>();
+  for (const lead of existing) {
+    if (!existingByPhone.has(lead.phone)) existingByPhone.set(lead.phone, lead);
+    const matches = matchesByPhone.get(lead.phone) ?? [];
+    matches.push(lead);
+    matchesByPhone.set(lead.phone, matches);
+  }
   const effectiveInputs = inputs.map(input => {
     const matched = existingByPhone.get(input.phone);
     if (!matched) return input;
@@ -149,12 +185,16 @@ export async function createLeads(
     };
   });
 
-  const cacIds = opts.assignedCacIds ?? await getAssignedCacIds(effectiveInputs, opts.assignment);
-  if (cacIds.length !== effectiveInputs.length) throw new Error("CAC assignment count does not match uploaded leads");
+  // Only allowed inputs consume round-robin CAC assignments.
+  const allowedIndexes = inputs
+    .map((input, index) => evaluateDuplicateEnquiry(opts.actor ?? null, input, matchesByPhone.get(input.phone) ?? []).outcome === "allow" ? index : -1)
+    .filter(index => index >= 0);
+  const allowedEffective = allowedIndexes.map(index => effectiveInputs[index]);
+  const cacIdsForAllowed = opts.assignedCacIds
+    ? allowedIndexes.map(index => opts.assignedCacIds![index])
+    : await getAssignedCacIds(allowedEffective, opts.assignment);
+  const cacIdByIndex = new Map(allowedIndexes.map((index, position) => [index, cacIdsForAllowed[position]]));
 
-  // Flag possible duplicates: the latest existing lead with the same phone.
-  const latestByPhone = new Map<string, number>();
-  for (const e of existing) if (!latestByPhone.has(e.phone)) latestByPhone.set(e.phone, e.id);
   const sourceStateByLeadId = new Map(existing.map(lead => {
     const primary = leadSourceLabel(lead.source, lead.leadSubSource);
     return [lead.id, {
@@ -162,22 +202,50 @@ export async function createLeads(
       sources: [...new Set([primary, ...lead.additionalSources])],
       status: lead.status,
       cacId: lead.cacId,
+      salesOfficerId: lead.salesOfficerId,
+      teamLeaderId: lead.teamLeaderId,
     }] as const;
   }));
 
   const ids: number[] = [];
+  const rejected: CreateLeadsRejection[] = [];
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     const uploadId = opts.uploadRecord
       ? (await tx.leadUpload.create({ data: opts.uploadRecord, select: { id: true } })).id
       : opts.uploadId;
+    // Includes leads created earlier in this batch so duplicates inside one batch obey the same rules.
+    const dynamicMatches = new Map(matchesByPhone);
     for (let i = 0; i < effectiveInputs.length; i++) {
       const input = effectiveInputs[i];
-      const cacId = cacIds[i];
-      const duplicateOfId = latestByPhone.get(input.phone) ?? null;
+      const matches = dynamicMatches.get(input.phone) ?? [];
+      const decision = evaluateDuplicateEnquiry(opts.actor ?? null, inputs[i], matches);
+      const duplicateOfId = decision.duplicateOfId;
+      if (decision.outcome === "reject") {
+        rejected.push({ index: i, phone: input.phone, message: decision.message });
+        await emitNotifications(tx, decision.notifications, null);
+        continue;
+      }
+      const cacId = cacIdByIndex.get(i) ?? null;
+      const matchedState = duplicateOfId ? sourceStateByLeadId.get(duplicateOfId) : undefined;
+      if (decision.transferOwnershipToCacId && duplicateOfId) {
+        await tx.lead.update({
+          where: { id: duplicateOfId },
+          data: { cacId: decision.transferOwnershipToCacId, assignedAt: now },
+        });
+        await tx.leadActivity.create({
+          data: {
+            leadId: duplicateOfId,
+            userId: opts.createdById ?? null,
+            type: "ASSIGNED",
+            detail: "CAC ownership transferred",
+            reason: decision.transferOwnershipToCacId,
+          },
+        });
+        if (matchedState) sourceStateByLeadId.set(duplicateOfId, { ...matchedState, cacId: decision.transferOwnershipToCacId });
+      }
       const { sourceProvenance, ...leadInput } = input;
       const additionalSources = [...new Set(input.additionalSources ?? [])];
-      const matchedState = duplicateOfId ? sourceStateByLeadId.get(duplicateOfId) : undefined;
       if (duplicateOfId && matchedState) {
         const incomingLabel = leadSourceLabel(input.source, input.leadSubSource);
         const combinedSources = [...new Set([...matchedState.sources, ...(sourceProvenance ?? additionalSources), incomingLabel])];
@@ -198,14 +266,23 @@ export async function createLeads(
         },
         select: { id: true },
       });
-      latestByPhone.set(input.phone, lead.id);
       const primary = leadSourceLabel(input.source, input.leadSubSource);
+      const status = (opts.extra?.status as LeadStatus) ?? "FRESH";
+      const soStatus = (opts.extra?.soStatus as MatchedLeadForPolicy["soStatus"]) ?? null;
+      const salesOfficerId = typeof opts.extra?.salesOfficerId === "string" ? opts.extra.salesOfficerId : null;
+      const teamLeaderId = typeof opts.extra?.teamLeaderId === "string" ? opts.extra.teamLeaderId : null;
+      const branchId = typeof opts.extra?.branchId === "string" ? opts.extra.branchId : null;
       sourceStateByLeadId.set(lead.id, {
         primary,
         sources: [...new Set([primary, ...additionalSources, ...(sourceProvenance ?? [])])],
-        status: opts.extra?.status ?? "FRESH",
+        status,
         cacId,
+        salesOfficerId,
+        teamLeaderId,
       });
+      dynamicMatches.set(input.phone, [{
+        id: lead.id, phone: input.phone, status, soStatus, cacId, salesOfficerId, teamLeaderId, branchId,
+      }, ...matches]);
       ids.push(lead.id);
       await tx.leadActivity.create({
         data: {
@@ -230,14 +307,10 @@ export async function createLeads(
           },
         });
       }
-      if (opts.notifyPendingDuplicates && matchedState?.status === "PENDING" && matchedState.cacId) {
-        await tx.leadNotification.create({
-          data: { recipientId: matchedState.cacId, leadId: lead.id, matchedLeadId: duplicateOfId! },
-        });
-      }
+      await emitNotifications(tx, decision.notifications, lead.id);
     }
   }, { maxWait: 10_000, timeout: 120_000 });
-  return ids;
+  return { ids, rejected };
 }
 
 /** Which leads a user may see. */

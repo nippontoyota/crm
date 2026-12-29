@@ -1,13 +1,62 @@
-import { Car } from "lucide-react";
+"use client";
 
-export function UsedCarButton() {
+import { useActionState, useEffect } from "react";
+import { Car } from "lucide-react";
+import { Drawer, DrawerFooter, FormError, submitKeepingValues, type FormState } from "@/components/ui";
+import type { QualifiedOptions } from "@/lib/lead-form-options";
+import { markUsedCar } from "../actions";
+import { FollowUpFields, HandOverFields, ReplacementTradeInFields, type QualifiedDefaults } from "../qualified-fields";
+
+export function UsedCarButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      disabled
-      className="lead-action cursor-not-allowed border border-slate-200 bg-slate-50 text-slate-600"
+      onClick={onClick}
+      className="lead-action cursor-pointer border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
     >
       <Car size={16} /> Used car
     </button>
+  );
+}
+
+function UsedCarForm({ leadId, options, defaults, today, onDone }: {
+  leadId: number; options: QualifiedOptions; defaults: QualifiedDefaults; today: string; onDone: (m?: string) => void;
+}) {
+  const [state, action, pending] = useActionState<FormState, FormData>(markUsedCar, undefined);
+  useEffect(() => {
+    if (state?.ok) onDone(state.message);
+  }, [state, onDone]);
+  const hasErrors = !!state?.fieldErrors && Object.keys(state.fieldErrors).length > 0;
+  const errors = state?.fieldErrors ?? {};
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <input type="hidden" name="leadId" value={leadId} />
+        <FormError message={state?.error ?? (hasErrors ? "Please fill in the highlighted fields." : undefined)} />
+        <fieldset className="space-y-4">
+          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Used car details</legend>
+          <ReplacementTradeInFields errors={errors} defaults={defaults} today={today} />
+        </fieldset>
+        <fieldset className="space-y-4">
+          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Hand over to Team Leader</legend>
+          <HandOverFields options={options} errors={errors} defaults={defaults} />
+        </fieldset>
+        <fieldset className="space-y-4">
+          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Follow-up</legend>
+          <FollowUpFields errors={errors} defaults={defaults} today={today} />
+        </fieldset>
+      </div>
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Qualified" />
+    </form>
+  );
+}
+
+export function UsedCarDrawer({ leadId, leadName, options, defaults, today, onDone }: {
+  leadId: number; leadName: string; options: QualifiedOptions; defaults: QualifiedDefaults; today: string; onDone: (m?: string) => void;
+}) {
+  return (
+    <Drawer title="Used Car" subtitle={leadName} onClose={() => onDone()} wide>
+      <UsedCarForm leadId={leadId} options={options} defaults={defaults} today={today} onDone={onDone} />
+    </Drawer>
   );
 }

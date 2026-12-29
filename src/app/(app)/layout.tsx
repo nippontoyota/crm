@@ -12,24 +12,22 @@ import { UserMenu } from "@/components/user-menu";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
 
-  let counts = { fresh: 0, due: 0, overdue: 0, notifications: 0 };
+  let counts = { due: 0, overdue: 0, notifications: 0 };
   if (user.role === "ADMIN") {
     const scope = leadScope(user);
     const open = { status: { in: ["PENDING", "QUALIFIED"] as ("PENDING" | "QUALIFIED")[] } };
-    const [fresh, due, overdue] = await Promise.all([
-      countLeads({ ...scope, status: "FRESH" }),
+    const [due, overdue] = await Promise.all([
       countLeads({ ...scope, ...open, nextFollowUpAt: { lt: startOfTomorrowIST() } }),
       countLeads({ ...scope, ...open, nextFollowUpAt: { lt: startOfTodayIST() } }),
     ]);
-    counts = { fresh, due, overdue, notifications: 0 };
+    counts = { due, overdue, notifications: 0 };
   }
 
-  if (user.role === "CAC") {
+  if (user.role === "CAC" || user.role === "SALES_OFFICER" || user.role === "TEAM_LEADER") {
     counts.notifications = await prisma.leadNotification.count({ where: { recipientId: user.id } });
   }
 
-  // Sales Officers work from their dashboard; CACs also get a notification entry in the sidebar.
-  const showNav = user.role !== "SALES_OFFICER";
+  const showNav = true;
 
   return (
     <div className="min-h-screen">

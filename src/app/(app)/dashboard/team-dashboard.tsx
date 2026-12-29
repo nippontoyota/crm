@@ -70,7 +70,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
     const s = l.soStatus ?? "FRESH";
     if (s === "FRESH") stage.untouched++;
     else if (s === "FOLLOW_UP") stage.followUp++;
-    else if (s === "LOST") stage.lost++;
+    else if (s === "LOST" || s === "BOOKING_CANCELLED") stage.lost++;
     else if (s === "BOOKED") stage.booked++;
     else stage.retailed++;
   }
@@ -156,7 +156,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const pieSlices = [...TRADE_IN, NOT_CAPTURED].map((t) => ({ label: t.label, color: t.color, ids: byTradeIn.get(t.label) ?? [] }));
 
   /* ---------- Lost leads analysis ---------- */
-  const lostLeads = leads.filter((l) => l.soStatus === "LOST");
+  const lostLeads = leads.filter((l) => l.soStatus === "LOST" || l.soStatus === "BOOKING_CANCELLED");
   const lostBy = new Map<string, number[]>();
   const lostTo = new Map<string, number[]>();
   const push = (m: Map<string, number[]>, k: string, id: number) => m.set(k, [...(m.get(k) ?? []), id]);

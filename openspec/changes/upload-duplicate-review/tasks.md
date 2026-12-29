@@ -16,6 +16,8 @@
 - [x] 2.5 Add a prior Lost or Retailed outcome remark to the CREATED activity for accepted matches; verify rejected rows receive no remark.
 - [x] 2.6 Create a notification for the assigned CAC when an accepted upload duplicate matches an assigned Pending lead; rejected rows and unassigned pending leads create none.
 - [x] 2.7 Add CAC dashboard notification details and a Mark action that deletes only the notification; both lead records remain.
+- [x] 2.8 Notify both the assigned Sales Officer and Team Leader when an accepted duplicate introduces a source not already recorded; notify the single assigned sales-side user when only one is assigned, and avoid duplicate notifications for a previously recorded source.
+- [x] 2.9 Expose role-scoped repeat-enquiry notifications and Mark actions to assigned Sales Officers and Team Leaders; each user can clear only their own notification and both leads remain.
 
 ## 3. Integration verification
 

@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
-import { addVariants, saveModel, setModelActive, setVariantActive } from "../actions";
+import { addVariantColors, addVariants, saveModel, setModelActive, setVariantActive, setVariantColorActive } from "../actions";
 
 function useToast() {
   const [toast, setToast] = useState<string | null>(null);
@@ -64,19 +64,47 @@ export function ModelToggle({ id, isActive }: { id: string; isActive: boolean })
   );
 }
 
-export function VariantChip({ id, name, isActive }: { id: string; name: string; isActive: boolean }) {
+function ColorChip({ id, name, isActive }: { id: string; name: string; isActive: boolean }) {
   const [pending, start] = useTransition();
   return (
     <button
       disabled={pending}
       title={isActive ? "Click to deactivate" : "Click to activate"}
-      onClick={() => start(() => setVariantActive(id, !isActive))}
+      onClick={() => start(() => setVariantColorActive(id, !isActive))}
       className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
         isActive ? "border-slate-300 bg-white text-slate-700 hover:border-red-300" : "border-dashed border-slate-300 text-slate-400 line-through"
       }`}
     >
       {name}
     </button>
+  );
+}
+
+export function SuffixRow({ id, name, isActive, colors }: {
+  id: string;
+  name: string;
+  isActive: boolean;
+  colors: { id: string; name: string; isActive: boolean }[];
+}) {
+  const [pending, start] = useTransition();
+  return (
+    <div className={`rounded-lg border p-3 ${isActive ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-slate-800">{name}</span>
+        <button
+          disabled={pending}
+          onClick={() => start(() => setVariantActive(id, !isActive))}
+          className={`text-xs ${isActive ? "text-red-600" : "text-emerald-700"}`}
+        >
+          {isActive ? "Deactivate suffix" : "Activate suffix"}
+        </button>
+        <AddColorsButton variantId={id} variantName={name} />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {colors.map(color => <ColorChip key={color.id} {...color} />)}
+        {!colors.length && <span className="text-xs text-slate-400">No colors configured</span>}
+      </div>
+    </div>
   );
 }
 
@@ -89,11 +117,11 @@ function VariantsForm({ modelId, onDone }: { modelId: string; onDone: (m?: strin
     <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
       <div className="flex-1 space-y-5 p-6">
         <input type="hidden" name="modelId" value={modelId} />
-        <Field label="Variants" name="names" error={state?.fieldErrors?.names} hint="One per line, or separated by commas." required>
+        <Field label="Suffixes" name="names" error={state?.fieldErrors?.names} hint="One per line, or separated by commas." required>
           <textarea id="names" name="names" rows={6} className="input" placeholder={"LXi\nVXi\nZXi"} />
         </Field>
       </div>
-      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Add variants" />
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Add suffixes" />
     </form>
   );
 }
@@ -104,11 +132,46 @@ export function AddVariantsButton({ modelId, modelName }: { modelId: string; mod
   return (
     <>
       <button onClick={() => setOpen(true)} className="cursor-pointer rounded-full border border-dashed border-brand-300 px-3 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50">
-        + Add variants
+        + Add suffixes
       </button>
       {open && (
-        <Drawer title="Add variants" subtitle={modelName} onClose={() => setOpen(false)}>
+        <Drawer title="Add suffixes" subtitle={modelName} onClose={() => setOpen(false)}>
           <VariantsForm modelId={modelId} onDone={(m) => { setOpen(false); if (m) t.setToast(m); }} />
+        </Drawer>
+      )}
+      {t.node}
+    </>
+  );
+}
+
+function ColorsForm({ variantId, onDone }: { variantId: string; onDone: (message?: string) => void }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(addVariantColors, undefined);
+  useEffect(() => {
+    if (state?.ok) onDone(state.message);
+  }, [state, onDone]);
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
+      <div className="flex-1 space-y-5 p-6">
+        <input type="hidden" name="variantId" value={variantId} />
+        <FormError message={state?.error} />
+        <Field label="Colours" name="names" error={state?.fieldErrors?.names} hint="One per line, or separated by commas." required>
+          <textarea id="names" name="names" rows={6} className="input" placeholder={"White\nBlack\nSilver"} />
+        </Field>
+      </div>
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Add colors" />
+    </form>
+  );
+}
+
+function AddColorsButton({ variantId, variantName }: { variantId: string; variantName: string }) {
+  const [open, setOpen] = useState(false);
+  const t = useToast();
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="text-xs font-medium text-brand-700 hover:underline">Add colours</button>
+      {open && (
+        <Drawer title="Add colours" subtitle={variantName} onClose={() => setOpen(false)}>
+          <ColorsForm variantId={variantId} onDone={message => { setOpen(false); if (message) t.setToast(message); }} />
         </Drawer>
       )}
       {t.node}

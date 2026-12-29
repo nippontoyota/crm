@@ -91,6 +91,7 @@ export function UploadForm({ cacs, subSourceCounts }: { cacs: { id: string; name
                 {result.assignedExisting ? `${result.assignedExisting} existing unassigned leads assigned. ` : ""}
               {result.duplicateAccepted ? `${result.duplicateAccepted} duplicate rows accepted. ` : ""}
               {result.duplicateRejected ? `${result.duplicateRejected} duplicate rows rejected and skipped. ` : ""}
+                {result.blockedByDuplicatePolicy ? `${result.blockedByDuplicatePolicy} rows blocked by duplicate ownership rules. ` : ""}
                 {result.duplicates ? `${result.duplicates} look like duplicates (same phone as an earlier lead) and are flagged for the CAC. ` : ""}
                 {result.sourceAdjusted ? `Additional source recorded for ${result.sourceAdjusted} accepted duplicate${result.sourceAdjusted === 1 ? "" : "s"}. ` : ""}
                 {result.failed?.length ? `${result.failed.length} rows were skipped.` : ""}

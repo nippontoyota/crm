@@ -76,7 +76,7 @@ export async function saveModel(_: FormState, fd: FormData): Promise<FormState> 
 export async function addVariants(_: FormState, fd: FormData): Promise<FormState> {
   await assertRole("ADMIN");
   const parsed = z
-    .object({ modelId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one variant") })
+    .object({ modelId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one suffix") })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
 
@@ -85,12 +85,38 @@ export async function addVariants(_: FormState, fd: FormData): Promise<FormState
   const existing = await prisma.variant.findMany({ where: { modelId: parsed.data.modelId }, select: { name: true } });
   const have = new Set(existing.map((v) => v.name.toLowerCase()));
   const toAdd = names.filter((n) => !have.has(n.toLowerCase()));
-  if (toAdd.length === 0) return { fieldErrors: { names: "These variants already exist" } };
+  if (toAdd.length === 0) return { fieldErrors: { names: "These suffixes already exist" } };
 
   await prisma.variant.createMany({ data: toAdd.map((name) => ({ name, modelId: parsed.data.modelId })) });
   revalidateTag("lead-options");
   revalidatePath("/settings/models");
-  return { ok: true, message: `${toAdd.length} variant${toAdd.length > 1 ? "s" : ""} added` };
+  return { ok: true, message: `${toAdd.length} suffix${toAdd.length > 1 ? "es" : ""} added` };
+}
+
+export async function addVariantColors(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({ variantId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one color") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+
+  const suffix = await prisma.variant.findUnique({ where: { id: parsed.data.variantId }, select: { id: true } });
+  if (!suffix) return { fieldErrors: { names: "Select a valid suffix" } };
+  const namesByToken = new Map<string, string>();
+  for (const name of parsed.data.names.split(/[\n,]/).map(value => value.trim()).filter(Boolean)) {
+    const token = name.toLocaleLowerCase("en-US");
+    if (!namesByToken.has(token)) namesByToken.set(token, name);
+  }
+  const names = [...namesByToken.values()];
+  const existing = await prisma.variantColor.findMany({ where: { variantId: suffix.id }, select: { name: true } });
+  const have = new Set(existing.map(color => color.name.toLocaleLowerCase("en-US")));
+  const toAdd = names.filter(name => !have.has(name.toLocaleLowerCase("en-US")));
+  if (toAdd.length === 0) return { fieldErrors: { names: "These colors already exist under this suffix" } };
+
+  await prisma.variantColor.createMany({ data: toAdd.map(name => ({ name, variantId: suffix.id })) });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/models");
+  return { ok: true, message: `${toAdd.length} color${toAdd.length === 1 ? "" : "s"} added` };
 }
 
 export async function setModelActive(id: string, isActive: boolean) {
@@ -103,6 +129,13 @@ export async function setModelActive(id: string, isActive: boolean) {
 export async function setVariantActive(id: string, isActive: boolean) {
   await assertRole("ADMIN");
   await prisma.variant.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/models");
+}
+
+export async function setVariantColorActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.variantColor.update({ where: { id }, data: { isActive } });
   revalidateTag("lead-options");
   revalidatePath("/settings/models");
 }
