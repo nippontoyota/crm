@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
 const SESSION_COOKIE = "nippon_session";
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/privacy-policy", "/data-deletion"];
 
 // Optimistic check only. Every page and server action re-checks the user in the database.
 export async function middleware(req: NextRequest) {
@@ -18,7 +18,9 @@ export async function middleware(req: NextRequest) {
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   if (!valid && !isPublic) return NextResponse.redirect(new URL("/login", req.url));
-  if (valid && isPublic) return NextResponse.redirect(new URL("/dashboard", req.url));
+  // Only bounce signed-in users away from the login page — the other public pages
+  // (privacy policy, data deletion) should stay reachable whether signed in or not.
+  if (valid && pathname.startsWith("/login")) return NextResponse.redirect(new URL("/dashboard", req.url));
   return NextResponse.next();
 }
 
