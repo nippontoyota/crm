@@ -9,6 +9,7 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { DrillProvider, LeadCount, PieChart, type DrillLead } from "./lead-drill";
 import { ModelSourceEtbr } from "./model-source-etbr";
+import { SoEtbr } from "./so-etbr";
 
 /** E-T-B-R lead ids: Enquiries, Test drives done, Bookings (incl. those since retailed), Retails. */
 type Etbr = { e: number[]; t: number[]; b: number[]; r: number[] };
@@ -112,10 +113,11 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   for (const l of leads) {
     add(bySo, l.salesOfficerId!, l);
   }
-  const soRows: Row[] = officers.map((o) => ({
+  const soRows = officers.map((o) => ({
     key: o.id,
     label: o.name + (o.isActive ? "" : " (disabled)"),
     sub: isManager ? o.teamLeader?.name ?? "No Team Leader" : undefined,
+    teamLeaderId: o.teamLeaderId,
     ...(bySo.get(o.id) ?? zero()),
   }));
   // Sales Manager: the same counts added up per Team Leader (via each Sales Officer's Team Leader).
@@ -197,11 +199,10 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       {isManager && (
         <EtbrTable title="Team Leader wise ETBR" firstColumn="Team Leader" subColumn="Sales Officers" rows={tlRows} empty="No Team Leaders in this branch yet." />
       )}
-      <EtbrTable
-        title="Sales Officer wise ETBR"
-        firstColumn="Sales Officer"
-        subColumn={isManager ? "Team Leader" : undefined}
+      <SoEtbr
         rows={soRows}
+        teamLeaders={teamLeaders.map((t) => ({ id: t.id, name: t.name, isActive: t.isActive }))}
+        showTlFilter={isManager}
         empty={`No Sales Officers ${isManager ? "in this branch" : "in your team"} yet.`}
       />
       <ModelSourceEtbr
