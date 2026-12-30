@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Power, RefreshCw } from "lucide-react";
 import type { Role } from "@prisma/client";
 import {
@@ -205,13 +206,42 @@ export function RowActions({ user, isSelf }: { user: UserRow; isSelf: boolean })
   const [dialog, setDialog] = useState<"edit" | "password" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const ref = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; right: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const positionMenu = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 192; // w-48
+    const menuHeight = isSelf ? 90 : 130;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < menuHeight + 8;
+    setCoords({
+      top: openUp ? rect.top - menuHeight - 4 : rect.bottom + 4,
+      right: Math.max(8, window.innerWidth - rect.right),
+    });
+    void width;
+  };
 
   useEffect(() => {
-    const onClick = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setMenu(false);
+    if (!menu) return;
+    positionMenu();
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      setMenu(false);
+    };
+    const onScroll = () => setMenu(false);
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [menu]);
 
   const toggleActive = () => {
     setMenu(false);
@@ -226,13 +256,14 @@ export function RowActions({ user, isSelf }: { user: UserRow; isSelf: boolean })
   const item = "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50";
 
   return (
-    <div ref={ref} className="relative inline-block text-left">
-      <button onClick={() => setMenu((m) => !m)} aria-label={`Actions for ${user.name}`} disabled={pending}
+    <div className="relative inline-block text-left">
+      <button ref={buttonRef} onClick={() => setMenu((m) => !m)} aria-label={`Actions for ${user.name}`} disabled={pending}
         className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
         {pending ? <Loader2 size={18} className="animate-spin" /> : <MoreHorizontal size={18} />}
       </button>
-      {menu && (
-        <div className="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+      {menu && coords && createPortal(
+        <div ref={menuRef} style={{ position: "fixed", top: coords.top, right: coords.right }}
+          className="z-50 w-48 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
           <button className={item} onClick={() => { setMenu(false); setDialog("edit"); }}>
             <Pencil size={15} className="text-slate-400" /> Edit details
           </button>
@@ -244,7 +275,8 @@ export function RowActions({ user, isSelf }: { user: UserRow; isSelf: boolean })
               <Power size={15} /> {user.isActive ? "Disable user" : "Enable user"}
             </button>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
       {dialog === "edit" && (
         <Drawer title="Edit user" onClose={() => setDialog(null)}>
