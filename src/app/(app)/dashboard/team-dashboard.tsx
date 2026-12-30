@@ -10,6 +10,7 @@ import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { DrillProvider, LeadCount, PieChart, type DrillLead } from "./lead-drill";
 import { ModelSourceEtbr } from "./model-source-etbr";
 import { SoEtbr } from "./so-etbr";
+import { SoTradeFollowupTables } from "./so-trade-followup";
 
 /** E-T-B-R lead ids: Enquiries, Test drives done, Bookings (incl. those since retailed), Retails. */
 type Etbr = { e: number[]; t: number[]; b: number[]; r: number[] };
@@ -33,7 +34,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { branchId: true, branch: { select: { name: true } } } });
 
   // Team Leader: their Sales Officers. Sales Manager: every Sales Officer of the branch.
-  const [officers, teamLeaders, leads, toAssign, mtd, flags] = await Promise.all([
+  const [officers, teamLeaders, leads, toAssign, mtd, flags, followUps] = await Promise.all([
     prisma.user.findMany({
       where: isManager ? { role: "SALES_OFFICER", branchId: me?.branchId ?? "-" } : { role: "SALES_OFFICER", teamLeaderId: user.id },
       orderBy: [{ teamLeader: { name: "asc" } }, { name: "asc" }],
@@ -63,7 +64,13 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       include: { lead: { select: { name: true } } },
       orderBy: [{ closedAt: { sort: "desc", nulls: "first" } }, { openedAt: "desc" }],
     }) : [],
+    prisma.leadActivity.groupBy({
+      by: ["leadId"],
+      where: { type: "SO_FOLLOW_UP", lead: { AND: [leadScope(user), { salesOfficerId: { not: null } }] } },
+      _count: { _all: true },
+    }),
   ]);
+  const followUpCount = new Map<number, number>(followUps.map((f) => [f.leadId, f._count._all]));
 
   /* ---------- KPI cards (current stage of each lead) ---------- */
   const stage = { untouched: 0, followUp: 0, lost: 0, booked: 0, retailed: 0 };
@@ -149,6 +156,34 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   }
   const pieSlices = [...TRADE_IN, NOT_CAPTURED].map((t) => ({ label: t.label, color: t.color, ids: byTradeIn.get(t.label) ?? [] }));
 
+  /* ---------- Sales Officer wise follow-up buckets ---------- */
+  type FuBuckets = { untouchedIds: number[]; f1Ids: number[]; f2Ids: number[]; f3Ids: number[]; f4Ids: number[]; f5Ids: number[] };
+  const soFuBuckets = new Map<string, FuBuckets>();
+  const fuZero = (): FuBuckets => ({ untouchedIds: [], f1Ids: [], f2Ids: [], f3Ids: [], f4Ids: [], f5Ids: [] });
+  for (const l of leads) {
+    const soId = l.salesOfficerId!;
+    const b = soFuBuckets.get(soId) ?? fuZero();
+    const n = followUpCount.get(l.id) ?? 0;
+    if (n === 0) b.untouchedIds.push(l.id);
+    else if (n === 1) b.f1Ids.push(l.id);
+    else if (n === 2) b.f2Ids.push(l.id);
+    else if (n === 3) b.f3Ids.push(l.id);
+    else if (n === 4) b.f4Ids.push(l.id);
+    else b.f5Ids.push(l.id);
+    soFuBuckets.set(soId, b);
+  }
+  const soAnalysis = officers.map((o) => {
+    const b = soFuBuckets.get(o.id) ?? fuZero();
+    return {
+      id: o.id,
+      name: o.name + (o.isActive ? "" : " (disabled)"),
+      teamLeaderId: o.teamLeaderId,
+      teamLeaderName: o.teamLeader?.name ?? null,
+      tradeInYesIds: soExchange.get(o.id) ?? [],
+      ...b,
+    };
+  });
+
   /* ---------- Lost leads analysis ---------- */
   const lostLeads = leads.filter((l) => l.soStatus === "LOST" || l.soStatus === "BOOKING_CANCELLED");
   const lostBy = new Map<string, number[]>();
@@ -221,44 +256,18 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
       />
 
       <h2 className="mt-10 text-lg font-semibold">Trade-in analysis</h2>
-      <div className="mt-3 grid gap-6 lg:grid-cols-3">
-        <div className="card lg:col-span-2">
-          <Heading title="Trade-in distribution" note={`Total enquiries: ${leads.length} · click a slice to see those leads`} />
-          <div className="p-4">
-            <PieChart title="Trade-in" slices={pieSlices} />
-          </div>
-        </div>
-        <div className="card overflow-x-auto">
-          <Heading title="Sales Officer wise trade-in" note="Leads with trade-in: Yes" />
-          <table className="w-full whitespace-nowrap text-sm">
-            <thead className={THEAD}>
-              <tr>
-                <th className="px-4 py-3">Sales Officer</th>
-                {isManager && <th className="px-4 py-3">Team Leader</th>}
-                <th className="px-4 py-3 text-right">Yes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {officers.map((o) => (
-                <tr key={o.id}>
-                  <td className="px-4 py-3 font-medium text-slate-900">{o.name}</td>
-                  {isManager && <td className="px-4 py-3 text-slate-600">{o.teamLeader?.name ?? "No Team Leader"}</td>}
-                  <td className="px-4 py-2.5 text-right"><LeadCount ids={soExchange.get(o.id) ?? []} title={`${o.name} · Trade-in: Yes`} /></td>
-                </tr>
-              ))}
-              {officers.length === 0 && <EmptyRow cols={isManager ? 3 : 2} text="No Sales Officers yet." />}
-            </tbody>
-            {officers.length > 0 && (
-              <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold">
-                <tr>
-                  <td className="px-4 py-3" colSpan={isManager ? 2 : 1}>Total</td>
-                  <td className="px-4 py-2.5 text-right"><LeadCount ids={byTradeIn.get("Yes") ?? []} title="Trade-in: Yes" /></td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
+      <div className="card mt-3">
+        <Heading title="Trade-in distribution" note={`Total enquiries: ${leads.length} · click a slice to see those leads`} />
+        <div className="p-4">
+          <PieChart title="Trade-in" slices={pieSlices} />
         </div>
       </div>
+      <SoTradeFollowupTables
+        officers={soAnalysis}
+        teamLeaders={teamLeaders.map((t) => ({ id: t.id, name: t.name, isActive: t.isActive }))}
+        showTlFilter={isManager}
+        totalTradeInYesIds={byTradeIn.get("Yes") ?? []}
+      />
 
       <h2 className="mt-10 text-lg font-semibold">Lost leads</h2>
       <div className="mt-3 grid gap-6 lg:grid-cols-2">
