@@ -585,14 +585,25 @@ async function parseUploadFile(fileValue: FormDataEntryValue | null, includeUnas
         }
       }
     }
-    const inferredSubSource = subSourceByName.get(rawSource) ?? LEGACY_TELE_IN_SUB_SOURCES[rawSource];
-    const leadSubSource = inferredSubSource ?? subSourceByName.get(rawSubSource) ?? null;
-    const explicitSource = sourceByName.get(rawSource);
-    const source = inferredSubSource || leadSubSource
-      ? "Tele-in"
-      : explicitSource ?? (!mapped.has("source") ? "Tele-in" : "Excel Upload");
-    if (source === "Tele-in" && !leadSubSource)
-      return void failed.push({ row: rowNumber, reason: "Choose a Sub-source for Tele-in leads" });
+    // When the admin has configured Sources in Settings → Sources, trust the Excel row as-is
+    // (the DB-match check above already validated the source/sub-source). The legacy inference below
+    // only kicks in for installs with no DB catalog, where names like CARDEKHO used to be bucketed
+    // under Tele-in.
+    let source: string;
+    let leadSubSource: string | null;
+    if (dbSourceByName.size) {
+      source = dbSourceByName.get(rawSource) ?? values.source ?? "Excel Upload";
+      leadSubSource = values.leadSubSource ? (dbSubByName.get(rawSubSource)?.name ?? values.leadSubSource) : null;
+    } else {
+      const inferredSubSource = subSourceByName.get(rawSource) ?? LEGACY_TELE_IN_SUB_SOURCES[rawSource];
+      leadSubSource = inferredSubSource ?? subSourceByName.get(rawSubSource) ?? null;
+      const explicitSource = sourceByName.get(rawSource);
+      source = inferredSubSource || leadSubSource
+        ? "Tele-in"
+        : explicitSource ?? (!mapped.has("source") ? "Tele-in" : "Excel Upload");
+      if (source === "Tele-in" && !leadSubSource)
+        return void failed.push({ row: rowNumber, reason: "Choose a Sub-source for Tele-in leads" });
+    }
     const model = values.model ? modelByName.get(values.model.toLowerCase()) : undefined;
     rows.push({
       row: rowNumber,
