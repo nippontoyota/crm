@@ -2,7 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { PageHeader, EmptyState } from "@/components/page-header";
 import { ICROP_SOURCE_LABEL, ICROP_SUB_SOURCE_LABEL } from "@/lib/icrop-sources";
-import { SourceButton, SourceToggle, SubSourceChip, SubSourceEditButton, AddSubSourcesButton } from "./sources-client";
+import { SourceButton, SourceToggle, SubSourceChip, SubSourceEditButton, SyncIcropSourcesButton } from "./sources-client";
 
 export default async function SourcesPage() {
   await requireRole("ADMIN");
@@ -16,8 +16,13 @@ export default async function SourcesPage() {
       <PageHeader
         crumb="Admin / Settings"
         title="Sources & Sub-sources"
-        description="Manage the lead sources you report on. Map each to the matching i-CROP Mode/Source so the automation can push leads correctly. Sub-source options cascade on the parent source's i-CROP code."
-        actions={<SourceButton />}
+        description="Manage the lead sources you report on. Map each to the matching i-CROP Mode/Source so the automation can push leads correctly. Sub-source options cascade on the parent source's i-CROP code. Use 'Sync i-CROP catalog' to import the exact i-CROP source/sub-source list from the activity-result reference."
+        actions={
+          <div className="flex items-center gap-2">
+            <SyncIcropSourcesButton />
+            <SourceButton />
+          </div>
+        }
       />
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         {sources.map((s) => {
@@ -39,7 +44,10 @@ export default async function SourcesPage() {
                 </p>
               </div>
               <div className="flex gap-2">
-                <SourceButton source={{ id: s.id, name: s.name, icropSourceCode: s.icropSourceCode }} />
+                <SourceButton
+                  source={{ id: s.id, name: s.name, icropSourceCode: s.icropSourceCode }}
+                  existingSubSourceCodes={s.subSources.map((sub) => sub.icropSubSourceCode).filter((v): v is string => !!v)}
+                />
                 <SourceToggle id={s.id} isActive={s.isActive} />
               </div>
             </div>
@@ -57,9 +65,7 @@ export default async function SourcesPage() {
               ))}
               {!s.subSources.length && <span className="text-xs text-slate-400">No sub-sources configured</span>}
             </div>
-            <div className="mt-3">
-              <AddSubSourcesButton sourceId={s.id} sourceName={s.name} />
-            </div>
+
           </div>
           );
         })}

@@ -24,3 +24,14 @@ For a new schema change:
 2. Apply it with `psql` against `DATABASE_URL_UNPOOLED`.
 3. Update `prisma/schema.prisma` to match and commit both together.
 4. Run `npx prisma generate` and `npx tsc --noEmit` before pushing.
+
+### i-CROP batch upload
+
+Apply `add-icrop-batches.sql` to enable grouped batch uploads (one batch per admin
+"Upload to i-CROP" action, per-lead `IcropLog` rows linked via `batchId`):
+
+```powershell
+psql "$env:DATABASE_URL_UNPOOLED" -f prisma/manual-sql/add-icrop-batches.sql
+```
+
+Run `npx prisma generate` after applying it.

@@ -63,6 +63,7 @@ export function UploadToIcropClient({ rows }: { rows: ReadyRow[] }) {
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
+        batchId?: string | null;
         succeeded?: number;
         failed?: number;
         total?: number;
@@ -76,9 +77,10 @@ export function UploadToIcropClient({ rows }: { rows: ReadyRow[] }) {
       setResults(nextResults);
       const succeeded = data.succeeded ?? nextResults.filter((r) => r.success).length;
       const failed = data.failed ?? nextResults.filter((r) => !r.success).length;
+      const batchNote = data.batchId ? ` (batch ${data.batchId.slice(0, 8)}…, grouped by Sales Officer)` : "";
       setMessage({
         tone: failed > 0 ? "info" : "success",
-        text: `Enqueued ${succeeded} of ${data.total ?? selectedIds.length} lead(s) for i-CROP upload${failed ? `, ${failed} failed` : ""}.`,
+        text: `Enqueued ${succeeded} of ${data.total ?? selectedIds.length} lead(s) in one i-CROP batch${batchNote}${failed ? `, ${failed} skipped/failed` : ""}.`,
       });
       setSelected(new Set());
       router.refresh();

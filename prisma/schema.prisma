@@ -497,14 +497,27 @@ model MetaWebhookEvent {
   @@index([leadgenId])
 }
 
+/// One admin "Upload to i-CROP" action: groups many leads across SOs into a single batch job.
+/// Each lead keeps its own IcropLog row so completion is reported per lead.
+model IcropBatch {
+  id            String     @id @default(uuid())
+  requestedById String?
+  createdAt     DateTime   @default(now())
+  logs          IcropLog[]
+
+  @@index([createdAt])
+}
+
 model IcropLog {
-  id           String    @id @default(uuid())
+  id           String      @id @default(uuid())
   leadId       Int
-  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  lead         Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  batchId      String?
+  batch        IcropBatch? @relation(fields: [batchId], references: [id], onDelete: Cascade)
   requestedBy  String?
-  activeLeadId Int?      @unique
-  status       String    @default("QUEUED")
-  queuedAt     DateTime  @default(now())
+  activeLeadId Int?        @unique
+  status       String      @default("QUEUED")
+  queuedAt     DateTime    @default(now())
   startedAt    DateTime?
   finishedAt   DateTime?
   reference    String?
@@ -512,6 +525,7 @@ model IcropLog {
 
   @@index([leadId, queuedAt])
   @@index([status, queuedAt])
+  @@index([batchId])
 }
 
 /// Prospects captured by a Sales Officer before they turn into an enquiry (lead).

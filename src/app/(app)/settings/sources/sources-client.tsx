@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, type FormState } from "@/components/ui";
 import { ICROP_SOURCES } from "@/lib/icrop-sources";
-import { addSubSources, saveSource, saveSubSource, setSourceActive, setSubSourceActive } from "../actions";
+import { addSubSources, saveSource, saveSubSource, setSourceActive, setSubSourceActive, syncIcropSources } from "../actions";
 
 function useToast() {
   const [toast, setToast] = useState<string | null>(null);
@@ -14,11 +14,28 @@ function useToast() {
 
 type SourceInput = { id: string; name: string; icropSourceCode: string | null };
 
-function SourceForm({ source, onDone }: { source?: SourceInput; onDone: (m?: string) => void }) {
+function SourceForm({
+  source,
+  existingSubSourceCodes = [],
+  onDone,
+}: {
+  source?: SourceInput;
+  existingSubSourceCodes?: string[];
+  onDone: (m?: string) => void;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSource, undefined);
+  const [icropSourceCode, setIcropSourceCode] = useState(source?.icropSourceCode ?? "");
+  const [icropSubSourceCode, setIcropSubSourceCode] = useState("");
   useEffect(() => {
     if (state?.ok) onDone(state.message);
   }, [state, onDone]);
+
+  const subOptions = useMemo(() => {
+    if (!icropSourceCode) return [];
+    const have = new Set(existingSubSourceCodes);
+    return (ICROP_SOURCES.find((s) => s.value === icropSourceCode)?.subSources ?? []).filter((o) => !have.has(o.value));
+  }, [icropSourceCode, existingSubSourceCodes]);
+
   return (
     <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
       <div className="flex-1 space-y-5 p-6">
@@ -33,10 +50,41 @@ function SourceForm({ source, onDone }: { source?: SourceInput; onDone: (m?: str
           error={state?.fieldErrors?.icropSourceCode}
           hint="Matches i-CROP's Source1 dropdown (#Source1ListId). The automation uses this when pushing leads."
         >
-          <select id="icropSourceCode" name="icropSourceCode" defaultValue={source?.icropSourceCode ?? ""} className="input">
+          <select
+            id="icropSourceCode"
+            name="icropSourceCode"
+            value={icropSourceCode}
+            onChange={(e) => {
+              setIcropSourceCode(e.target.value);
+              setIcropSubSourceCode("");
+            }}
+            className="input"
+          >
             <option value="">Not mapped</option>
             {ICROP_SOURCES.map((s) => (
               <option key={s.value} value={s.value}>{s.label} ({s.value})</option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="i-CROP Sub-source"
+          name="icropSubSourceCode"
+          error={state?.fieldErrors?.icropSubSourceCode}
+          hint={icropSourceCode
+            ? "Select a sub-source for this source (Source → Sub-source selection). This adds/maps the selected sub-source when you save."
+            : "Select an i-CROP Mode/Source first to see its sub-sources."}
+        >
+          <select
+            id="icropSubSourceCode"
+            name="icropSubSourceCode"
+            value={icropSubSourceCode}
+            onChange={(e) => setIcropSubSourceCode(e.target.value)}
+            className="input"
+            disabled={!icropSourceCode}
+          >
+            <option value="">{icropSourceCode ? "Select a sub-source (optional)…" : "Select a source first"}</option>
+            {subOptions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label} ({o.value})</option>
             ))}
           </select>
         </Field>
@@ -46,7 +94,7 @@ function SourceForm({ source, onDone }: { source?: SourceInput; onDone: (m?: str
   );
 }
 
-export function SourceButton({ source }: { source?: SourceInput }) {
+export function SourceButton({ source, existingSubSourceCodes = [] }: { source?: SourceInput; existingSubSourceCodes?: string[] }) {
   const [open, setOpen] = useState(false);
   const t = useToast();
   return (
@@ -60,7 +108,7 @@ export function SourceButton({ source }: { source?: SourceInput }) {
       )}
       {open && (
         <Drawer title={source ? "Edit source" : "Add source"} onClose={() => setOpen(false)}>
-          <SourceForm source={source} onDone={(m) => { setOpen(false); if (m) t.setToast(m); }} />
+          <SourceForm source={source} existingSubSourceCodes={existingSubSourceCodes} onDone={(m) => { setOpen(false); if (m) t.setToast(m); }} />
         </Drawer>
       )}
       {t.node}
@@ -196,38 +244,125 @@ export function SubSourceEditButton({
   );
 }
 
-function SubSourcesForm({ sourceId, onDone }: { sourceId: string; onDone: (m?: string) => void }) {
+function SubSourcesForm({
+  sourceId,
+  parentIcropSourceCode,
+  existingIcropCodes,
+  onDone,
+}: {
+  sourceId: string;
+  parentIcropSourceCode: string | null;
+  existingIcropCodes: string[];
+  onDone: (m?: string) => void;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(addSubSources, undefined);
   useEffect(() => {
     if (state?.ok) onDone(state.message);
   }, [state, onDone]);
+
+  const options = useMemo(() => {
+    if (!parentIcropSourceCode) return [];
+    const have = new Set(existingIcropCodes);
+    return (ICROP_SOURCES.find((s) => s.value === parentIcropSourceCode)?.subSources ?? []).filter((o) => !have.has(o.value));
+  }, [parentIcropSourceCode, existingIcropCodes]);
+
+  const mapped = !!parentIcropSourceCode;
+
   return (
     <form onSubmit={submitKeepingValues(action)} className="flex flex-1 flex-col">
       <div className="flex-1 space-y-5 p-6">
+        <FormError message={state?.error} />
         <input type="hidden" name="sourceId" value={sourceId} />
-        <Field label="Sub-sources" name="names" error={state?.fieldErrors?.names} hint="One per line, or separated by commas. Map each to an i-CROP sub-source afterwards by clicking the chip." required>
-          <textarea id="names" name="names" rows={6} className="input" placeholder={"GOOGLE\nCARWALE\nCARDEKHO"} />
-        </Field>
+        {mapped ? (
+          <Field
+            label="Sub-source"
+            name="icropSubSourceCode"
+            error={state?.fieldErrors?.names}
+            hint="Pick the i-CROP sub-source for this source (Source → Sub-source is 1-to-1 per selection). The list is based on the parent's i-CROP Mode/Source."
+            required
+          >
+            {options.length > 0 ? (
+              <select id="icropSubSourceCode" name="icropSubSourceCode" className="input" defaultValue="">
+                <option value="" disabled>Select a sub-source…</option>
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label} ({o.value})</option>
+                ))}
+              </select>
+            ) : (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                All i-CROP sub-sources for this source are already added.
+              </div>
+            )}
+          </Field>
+        ) : (
+          <Field
+            label="Sub-sources"
+            name="names"
+            error={state?.fieldErrors?.names}
+            hint="This source is not mapped to an i-CROP Mode/Source, so enter names manually (one per line or comma-separated). Map the parent source to get the i-CROP dropdown."
+            required
+          >
+            <textarea id="names" name="names" rows={6} className="input" placeholder={"Referral Existing Customer\nReferral Friends/Relatives"} />
+          </Field>
+        )}
       </div>
-      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Add sub-sources" />
+      <DrawerFooter onCancel={() => onDone()} pending={pending || (mapped && options.length === 0)} submitLabel="Add sub-source" />
     </form>
   );
 }
 
-export function AddSubSourcesButton({ sourceId, sourceName }: { sourceId: string; sourceName: string }) {
+export function AddSubSourcesButton({
+  sourceId,
+  sourceName,
+  parentIcropSourceCode,
+  existingIcropCodes,
+}: {
+  sourceId: string;
+  sourceName: string;
+  parentIcropSourceCode: string | null;
+  existingIcropCodes: string[];
+}) {
   const [open, setOpen] = useState(false);
   const t = useToast();
   return (
     <>
       <button onClick={() => setOpen(true)} className="cursor-pointer rounded-full border border-dashed border-brand-300 px-3 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50">
-        + Add sub-sources
+        + Add sub-source
       </button>
       {open && (
-        <Drawer title="Add sub-sources" subtitle={sourceName} onClose={() => setOpen(false)}>
-          <SubSourcesForm sourceId={sourceId} onDone={(m) => { setOpen(false); if (m) t.setToast(m); }} />
+        <Drawer title="Add sub-source" subtitle={sourceName} onClose={() => setOpen(false)}>
+          <SubSourcesForm
+            sourceId={sourceId}
+            parentIcropSourceCode={parentIcropSourceCode}
+            existingIcropCodes={existingIcropCodes}
+            onDone={(m) => { setOpen(false); if (m) t.setToast(m); }}
+          />
         </Drawer>
       )}
       {t.node}
+    </>
+  );
+}
+
+export function SyncIcropSourcesButton() {
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  const router = useRouter();
+  return (
+    <>
+      <button
+        disabled={pending}
+        onClick={() => start(async () => {
+          const res = await syncIcropSources();
+          setMessage(res?.message ?? (res?.error ? `Sync failed: ${res.error}` : "Sync finished"));
+          router.refresh();
+        })}
+        className="btn-secondary"
+        title="Create/update sources and sub-sources to match the i-CROP activity-result catalog"
+      >
+        {pending ? "Syncing..." : "Sync i-CROP catalog"}
+      </button>
+      {message && <Toast message={message} onDone={() => setMessage(null)} />}
     </>
   );
 }

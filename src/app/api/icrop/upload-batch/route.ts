@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { enqueue } from "@/lib/icrop-jobs";
+import { enqueueBatch, getBatchPayload } from "@/lib/icrop-jobs";
 import { leadNo } from "@/lib/lead-options";
 
 export async function POST(req: Request) {
@@ -35,49 +35,107 @@ export async function POST(req: Request) {
     });
     const byId = new Map(leads.map((l) => [l.id, l]));
 
-    const results = [];
+    const results: {
+      leadId: number;
+      leadNo?: string;
+      name?: string;
+      phone?: string;
+      branch?: string | null;
+      teamLeader?: string | null;
+      salesOfficer?: string | null;
+      model?: string | null;
+      success: boolean;
+      enqueued?: boolean;
+      jobId?: string;
+      message?: string;
+      error?: string;
+    }[] = [];
+    const eligibleIds: number[] = [];
+
     for (const leadId of leadIds) {
       const lead = byId.get(leadId);
+      const base = lead
+        ? {
+            leadId,
+            leadNo: leadNo(leadId),
+            name: lead.name,
+            phone: lead.phone,
+            branch: lead.branch?.name ?? null,
+            teamLeader: lead.teamLeader?.name ?? null,
+            salesOfficer: lead.salesOfficer?.name ?? null,
+            model: lead.model?.name ?? null,
+          }
+        : { leadId };
+
       if (!lead) {
-        results.push({ leadId, success: false, error: "Lead not found" });
+        results.push({ ...base, success: false, error: "Lead not found" });
         continue;
       }
       if (lead.icropFilledAt) {
-        results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: "Already uploaded to i-CROP" });
+        results.push({ ...base, success: false, error: "Already uploaded to i-CROP" });
         continue;
       }
       if (lead.status !== "QUALIFIED" && lead.status !== "PENDING") {
-        results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: `Lead status is ${lead.status}; only QUALIFIED or PENDING can be uploaded` });
+        results.push({ ...base, success: false, error: `Lead status is ${lead.status}; only QUALIFIED or PENDING can be uploaded` });
         continue;
       }
       if (!lead.salesOfficer) {
-        results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: "No Sales Officer assigned — cannot sign in to i-CROP" });
+        results.push({ ...base, success: false, error: "No Sales Officer assigned — cannot sign in to i-CROP" });
         continue;
       }
       if (!lead.salesOfficer.icropId || !lead.salesOfficer.icropPassword) {
-        results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: `Sales Officer ${lead.salesOfficer.name} has no iCrop ID / password configured. Set it under Users → Edit details.` });
+        results.push({ ...base, success: false, error: `Sales Officer ${lead.salesOfficer.name} has no iCrop ID / password configured. Set it under Users → Edit details.` });
         continue;
       }
 
-      const enqueued = await enqueue(leadId, admin.id);
-      results.push({
-        leadId,
-        leadNo: leadNo(leadId),
-        name: lead.name,
-        phone: lead.phone,
-        branch: lead.branch?.name ?? null,
-        teamLeader: lead.teamLeader?.name ?? null,
-        salesOfficer: lead.salesOfficer?.name ?? null,
-        model: lead.model?.name ?? null,
-        success: true,
-        enqueued,
-        message: enqueued ? "Enqueued for i-CROP automation" : "Already queued for i-CROP automation",
-      });
+      eligibleIds.push(leadId);
+      results.push({ ...base, success: true, enqueued: false, message: "Pending" });
+    }
+
+    let batchId: string | null = null;
+    if (eligibleIds.length > 0) {
+      const queued = await enqueueBatch(eligibleIds, admin.id);
+      batchId = queued.batchId;
+      // TEST ONLY: print the exact worker batch API payload in the server terminal on button click.
+      // Does not claim or change job status; remove this block after testing.
+      if (batchId) {
+        const preview = await getBatchPayload(batchId);
+        if (preview) {
+          console.log(
+            `\n================ [i-CROP TEST PAYLOAD] ================\n` +
+              `POST /api/icrop/upload-batch -> batch jobId: ${batchId}\n` +
+              `(Worker receives this same JSON from POST /api/icrop/next)\n` +
+              `${JSON.stringify(preview, null, 2)}\n` +
+              `=====================================================\n`,
+          );
+        }
+      }
+      const jobByLead = new Map(queued.enqueued.map((e) => [e.leadId, e.jobId]));
+      const alreadyQueued = new Set(queued.alreadyQueued);
+
+      for (const r of results) {
+        if (!r.success) continue;
+        const jobId = jobByLead.get(r.leadId);
+        if (jobId) {
+          r.enqueued = true;
+          r.jobId = jobId;
+          r.message = "Enqueued for i-CROP automation";
+        } else if (alreadyQueued.has(r.leadId)) {
+          // Already active in another batch/queue; still part of this request's non-error results.
+          r.enqueued = false;
+          r.message = "Already queued for i-CROP automation";
+        } else {
+          r.success = false;
+          r.error = "Could not queue lead for i-CROP upload";
+          r.message = undefined;
+        }
+      }
     }
 
     const succeeded = results.filter((r) => r.success).length;
     return NextResponse.json({
       success: true,
+      batchId,
       total: results.length,
       succeeded,
       failed: results.length - succeeded,
