@@ -200,13 +200,23 @@ function Notifications({ rows }: { rows: NotificationItem[] }) {
 }
 
 async function AddLead({ role }: { role: string }) {
-  const options = await getQualifiedOptions();
+  const [options, dbSources] = await Promise.all([
+    getQualifiedOptions(),
+    prisma.source.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: {
+        id: true, name: true,
+        subSources: { where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } },
+      },
+    }),
+  ]);
   return (
     <div className="mx-auto max-w-3xl">
       <p className="text-sm text-slate-500">
         Add a lead you have already spoken to. It is saved as Qualified and handed to the Sales Officer you choose.
       </p>
-      <AddLeadForm role={role} options={options} cacs={[]} today={todayIST()} cancelHref="/dashboard" />
+      <AddLeadForm role={role} options={options} cacs={[]} today={todayIST()} cancelHref="/dashboard" dbSources={dbSources} />
     </div>
   );
 }
