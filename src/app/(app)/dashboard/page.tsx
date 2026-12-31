@@ -104,6 +104,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       { href: "/leads/upload", label: "Leads Assign", icon: Upload },
       { href: "/leads/new", label: "Add a lead", icon: Plus },
       { href: "/leads", label: "All leads", icon: List },
+      { href: "/dashboard/upload-to-icrop", label: "Upload to i-CROP", icon: CalendarClock },
     ];
   }
 
