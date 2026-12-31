@@ -29,7 +29,7 @@ export async function POST(req: Request) {
         icropFilledAt: true,
         branch: { select: { name: true } },
         teamLeader: { select: { name: true } },
-        salesOfficer: { select: { name: true } },
+        salesOfficer: { select: { name: true, icropId: true, icropPassword: true } },
         model: { select: { name: true } },
       },
     });
@@ -48,6 +48,14 @@ export async function POST(req: Request) {
       }
       if (lead.status !== "QUALIFIED" && lead.status !== "PENDING") {
         results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: `Lead status is ${lead.status}; only QUALIFIED or PENDING can be uploaded` });
+        continue;
+      }
+      if (!lead.salesOfficer) {
+        results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: "No Sales Officer assigned — cannot sign in to i-CROP" });
+        continue;
+      }
+      if (!lead.salesOfficer.icropId || !lead.salesOfficer.icropPassword) {
+        results.push({ leadId, leadNo: leadNo(leadId), name: lead.name, success: false, error: `Sales Officer ${lead.salesOfficer.name} has no iCrop ID / password configured. Set it under Users → Edit details.` });
         continue;
       }
 
