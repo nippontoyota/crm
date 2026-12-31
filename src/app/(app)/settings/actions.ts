@@ -228,6 +228,66 @@ export async function setSubSourceActive(id: string, isActive: boolean) {
   revalidatePath("/settings/sources");
 }
 
+/* ---------- Marketing categories & sub-categories ---------- */
+
+const MarketingCategorySchema = z.object({
+  id: optionalString(),
+  name: z.string().trim().min(2, "Enter a category name").max(60),
+});
+
+export async function saveMarketingCategory(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = MarketingCategorySchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { id, name } = parsed.data;
+  try {
+    if (id) await prisma.marketingCategory.update({ where: { id }, data: { name } });
+    else await prisma.marketingCategory.create({ data: { name } });
+  } catch (e) {
+    if (isUnique(e)) return { fieldErrors: { name: "A category with this name already exists" } };
+    throw e;
+  }
+  revalidateTag("lead-options");
+  revalidatePath("/settings/marketing-sources");
+  return { ok: true, message: id ? "Category renamed" : `Category "${name}" added` };
+}
+
+export async function setMarketingCategoryActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.marketingCategory.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/marketing-sources");
+}
+
+export async function addMarketingSubCategories(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = z
+    .object({ categoryId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one sub-category") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+
+  const category = await prisma.marketingCategory.findUnique({ where: { id: parsed.data.categoryId }, select: { id: true } });
+  if (!category) return { fieldErrors: { names: "Select a valid category" } };
+
+  const names = [...new Set(parsed.data.names.split(/[\n,]/).map((s) => s.trim()).filter(Boolean))];
+  const existing = await prisma.marketingSubCategory.findMany({ where: { categoryId: category.id }, select: { name: true } });
+  const have = new Set(existing.map((s) => s.name.toLocaleLowerCase("en-US")));
+  const toAdd = names.filter((n) => !have.has(n.toLocaleLowerCase("en-US")));
+  if (toAdd.length === 0) return { fieldErrors: { names: "These sub-categories already exist" } };
+
+  await prisma.marketingSubCategory.createMany({ data: toAdd.map((name) => ({ name, categoryId: category.id })) });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/marketing-sources");
+  return { ok: true, message: `${toAdd.length} sub-categor${toAdd.length === 1 ? "y" : "ies"} added` };
+}
+
+export async function setMarketingSubCategoryActive(id: string, isActive: boolean) {
+  await assertRole("ADMIN");
+  await prisma.marketingSubCategory.update({ where: { id }, data: { isActive } });
+  revalidateTag("lead-options");
+  revalidatePath("/settings/marketing-sources");
+}
+
 /* ---------- API keys ---------- */
 
 export async function createApiKey(_: FormState, fd: FormData): Promise<FormState> {

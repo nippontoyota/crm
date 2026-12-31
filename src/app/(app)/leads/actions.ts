@@ -306,14 +306,37 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
     else if (cac !== "round_robin") assignment = { mode: "cac", cacId: cac };
   }
   const isAgent = user.role === "MARKETING_AGENT";
-  const eventName = String(fd.get("eventName") ?? "").trim();
-  if (isAgent && !eventName) errors.eventName = "Enter the event name";
-  else if (eventName.length > 120) errors.eventName = "Keep it under 120 characters";
+  let marketingCategoryName: string | null = null;
+  let marketingSubCategoryName: string | null = null;
+  if (isAgent) {
+    const categoryId = String(fd.get("marketingCategoryId") ?? "").trim();
+    const subCategoryId = String(fd.get("marketingSubCategoryId") ?? "").trim();
+    if (!categoryId) errors.marketingCategoryId = "Select a category";
+    if (!subCategoryId) errors.marketingSubCategoryId = "Select a sub-category";
+    if (categoryId && subCategoryId) {
+      const sub = await prisma.marketingSubCategory.findUnique({
+        where: { id: subCategoryId },
+        select: { name: true, isActive: true, category: { select: { id: true, name: true, isActive: true } } },
+      });
+      if (!sub || !sub.isActive || !sub.category.isActive || sub.category.id !== categoryId) {
+        errors.marketingSubCategoryId = "Select a valid active sub-category";
+      } else {
+        marketingCategoryName = sub.category.name;
+        marketingSubCategoryName = sub.name;
+      }
+    }
+  }
   if (Object.keys(errors).length || !contact.success) return { fieldErrors: errors };
 
   const source = isAgent ? "Marketing Agent" : contact.data.source;
   const result = await createLeads(
-    [{ ...contact.data, source, phone, leadSubSource: !isAgent && source === "Tele-in" ? leadSubSource : null, modelId: modelId ?? null, eventName: isAgent ? eventName : null }],
+    [{ ...contact.data, source, phone,
+      leadSubSource: !isAgent && source === "Tele-in" ? leadSubSource : null,
+      modelId: modelId ?? null,
+      eventName: isAgent ? marketingSubCategoryName : null,
+      marketingCategory: marketingCategoryName,
+      marketingSubCategory: marketingSubCategoryName,
+    }],
     { assignment, createdById: user.id, actor: { id: user.id, role: user.role, branchId: user.branchId } },
   );
   if (result.rejected.length) return { error: result.rejected[0].message };

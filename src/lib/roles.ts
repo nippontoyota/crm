@@ -24,4 +24,4 @@ export const ROLE_BADGE: Record<Role, string> = {
 };
 
 /** Roles that belong to a branch's sales team. */
-export const BRANCH_ROLES = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"] as const;
+export const BRANCH_ROLES = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER", "MARKETING_AGENT"] as const;

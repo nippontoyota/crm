@@ -112,6 +112,29 @@ model SubSource {
   @@index([sourceId, isActive])
 }
 
+/// Managed marketing-lead categories (e.g. Display, Events, Others).
+/// Picked by Marketing Agents when adding a lead. Leads store the label as text.
+model MarketingCategory {
+  id            String                 @id @default(cuid())
+  name          String                 @unique
+  isActive      Boolean                @default(true)
+  createdAt     DateTime               @default(now())
+  subCategories MarketingSubCategory[]
+}
+
+/// Sub-category under a parent MarketingCategory (e.g. Display → Mall Display).
+model MarketingSubCategory {
+  id         String            @id @default(cuid())
+  name       String
+  isActive   Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  categoryId String
+  category   MarketingCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, name])
+  @@index([categoryId, isActive])
+}
+
 model Branch {
   id        String   @id @default(cuid())
   name      String   @unique
@@ -208,6 +231,9 @@ model Lead {
   campaign          String?
   /// Event where a marketing agent collected the lead.
   eventName         String?
+  /// Marketing category and sub-category picked by the Marketing Agent (snapshot of the label).
+  marketingCategory    String?
+  marketingSubCategory String?
   /// Free text that came with the enquiry (from the source, the uploader or the marketing agent).
   enquiryNote       String?
   status            LeadStatus @default(FRESH)

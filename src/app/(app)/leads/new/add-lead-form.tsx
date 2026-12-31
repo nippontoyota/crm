@@ -8,16 +8,25 @@ import type { QualifiedOptions } from "@/lib/lead-form-options";
 import { addLead } from "../actions";
 import { QualifiedFields } from "../qualified-fields";
 
+type MarketingCategoryOption = {
+  id: string;
+  name: string;
+  subCategories: { id: string; name: string }[];
+};
+
 export function AddLeadForm({
-  role, options, cacs, subSourceCounts = {}, today, cancelHref = "/leads",
-}: { role: string; options: QualifiedOptions; cacs: { id: string; name: string }[]; subSourceCounts?: Record<string, number>; today: string; cancelHref?: string }) {
+  role, options, cacs, subSourceCounts = {}, today, cancelHref = "/leads", marketingCategories = [],
+}: { role: string; options: QualifiedOptions; cacs: { id: string; name: string }[]; subSourceCounts?: Record<string, number>; today: string; cancelHref?: string; marketingCategories?: MarketingCategoryOption[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addLead, undefined);
   const [source, setSource] = useState<string>("Tele-in");
+  const [marketingCategoryId, setMarketingCategoryId] = useState<string>("");
   const fe = state?.fieldErrors ?? {};
   const hasErrors = Object.keys(fe).length > 0;
   const isSo = role === "SALES_OFFICER";
+  const isMarketing = role === "MARKETING_AGENT";
   // CAC and Sales Officers add leads they have already spoken to, so they answer the qualification questions.
   const isCac = role === "CAC" || isSo;
+  const marketingSubOptions = marketingCategories.find((c) => c.id === marketingCategoryId)?.subCategories ?? [];
 
   return (
     <form onSubmit={submitKeepingValues(action)} className="mt-6 space-y-6">
@@ -32,17 +41,45 @@ export function AddLeadForm({
           <Field label="Mobile number" name="phone" error={fe.phone} required>
             <input id="phone" name="phone" type="tel" inputMode="tel" className="input" placeholder="98765 43210" />
           </Field>
-          <Field label="Email" name="email" error={fe.email}>
-            <input id="email" name="email" type="email" className="input" />
-          </Field>
+          {!isMarketing && (
+            <Field label="Email" name="email" error={fe.email}>
+              <input id="email" name="email" type="email" className="input" />
+            </Field>
+          )}
           <Field label="City" name="city" error={fe.city}>
             <input id="city" name="city" className="input" />
           </Field>
-          {role === "MARKETING_AGENT" ? (
+          {isMarketing ? (
             <>
               <input type="hidden" name="source" value="Marketing Agent" />
-              <Field label="Event name" name="eventName" error={fe.eventName} required>
-                <input id="eventName" name="eventName" className="input" placeholder="e.g. Lulu Mall display" />
+              <Field label="Category" name="marketingCategoryId" error={fe.marketingCategoryId} required>
+                <select
+                  id="marketingCategoryId"
+                  name="marketingCategoryId"
+                  value={marketingCategoryId}
+                  onChange={(e) => setMarketingCategoryId(e.target.value)}
+                  className="input"
+                  required
+                >
+                  <option value="">Select category</option>
+                  {marketingCategories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Sub-category" name="marketingSubCategoryId" error={fe.marketingSubCategoryId} required>
+                <select
+                  id="marketingSubCategoryId"
+                  name="marketingSubCategoryId"
+                  className="input"
+                  disabled={!marketingCategoryId}
+                  required
+                >
+                  <option value="">{marketingCategoryId ? "Select sub-category" : "Pick a category first"}</option>
+                  {marketingSubOptions.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
               </Field>
             </>
           ) : (

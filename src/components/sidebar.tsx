@@ -33,6 +33,7 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
             { href: "/settings/branches", label: "Branches", icon: Building2 },
             { href: "/settings/models", label: "Models & Suffixes", icon: Car },
             { href: "/settings/sources", label: "Sources", icon: Tag },
+            { href: "/settings/marketing-sources", label: "Marketing Sources", icon: Tag },
             { href: "/settings/api-keys", label: "Lead API Keys", icon: KeyRound },
           ],
         },

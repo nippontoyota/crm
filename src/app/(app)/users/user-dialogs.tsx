@@ -39,7 +39,7 @@ const ROLE_VALUE: Record<string, Role> = {
 };
 const ROLE_CHOICES = Object.keys(ROLE_VALUE);
 const ROLE_CHOICE: Partial<Record<Role, string>> = Object.fromEntries(Object.entries(ROLE_VALUE).map(([k, v]) => [v, k]));
-const BRANCH_ROLES: Role[] = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"];
+const BRANCH_ROLES: Role[] = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER", "MARKETING_AGENT"];
 
 function generatePassword() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
@@ -123,6 +123,7 @@ function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => v
               branches.length === 0 ? "No branches yet. Add them under Settings → Branches."
               : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer."
               : role === "TEAM_LEADER" ? (branchId ? `Reports to the branch's Sales Manager: ${managers[branchId] ?? "not added yet"}.` : "Reports to the branch's Sales Manager.")
+              : role === "MARKETING_AGENT" ? "Marketing in-charge for this branch. Marketing leads will be tagged to this branch."
               : "Each branch has one Sales Manager. All Team Leaders of the branch report to them."
             }
           >
