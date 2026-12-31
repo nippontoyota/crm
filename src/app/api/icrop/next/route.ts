@@ -20,6 +20,8 @@ export async function POST(req: Request) {
     leadStatus: lead.status,
     leadCategory: lead.leadCategory,
     salesOfficer: lead.salesOfficer?.name ?? null,
+    icropUsername: lead.salesOfficer?.icropId ?? null,
+    icropPassword: lead.salesOfficer?.icropPassword ?? null,
     branch: lead.branch?.name ?? null,
     model: lead.model?.name ?? null,
     variant: lead.variant?.name ?? null,

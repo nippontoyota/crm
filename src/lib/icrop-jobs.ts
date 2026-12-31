@@ -40,7 +40,7 @@ export async function claim() {
         model: { select: { name: true } },
         variant: { select: { name: true } },
         branch: { select: { name: true } },
-        salesOfficer: { select: { name: true } },
+        salesOfficer: { select: { name: true, icropId: true, icropPassword: true } },
         geoState: { select: { icropValue: true, name: true } },
         geoDistrict: { select: { icropValue: true, name: true } },
         geoCity: { select: { icropValue: true, name: true } },
