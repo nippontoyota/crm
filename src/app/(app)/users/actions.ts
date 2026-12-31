@@ -18,6 +18,8 @@ const BaseSchema = z.object({
   branchId: optionalString(),
   teamLeaderId: optionalString(),
   rto: optionalString(z.string().max(60)),
+  icropId: optionalString(z.string().max(60)),
+  icropPassword: optionalString(z.string().max(120)),
 });
 
 type TeamFields = { role?: string; branchId?: string; teamLeaderId?: string; rto?: string };
@@ -127,6 +129,8 @@ export async function updateUser(_: FormState, formData: FormData): Promise<Form
         branchId: data.branchId ?? null,
         teamLeaderId: data.teamLeaderId ?? null,
         rto: data.rto ?? null,
+        icropId: data.icropId ?? null,
+        icropPassword: data.icropPassword ?? null,
         ...(role ? { role } : {}),
       },
     });

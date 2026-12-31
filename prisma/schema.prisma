@@ -59,6 +59,10 @@ model User {
   /// RTO a Team Leader handles (free text, e.g. "KL-07 Thrissur"). Only meaningful for TEAM_LEADER rows.
   rto String?
 
+  /// iCrop credentials entered by the admin for this user.
+  icropId       String?
+  icropPassword String?
+
   /// Sales Officers report to a Team Leader. A Team Leader reports to their branch's Sales Manager.
   teamLeaderId String?
   teamLeader   User?   @relation("TeamMembers", fields: [teamLeaderId], references: [id], onDelete: SetNull)
@@ -412,6 +416,23 @@ model LeadNotification {
   @@unique([recipientId, leadId, matchedLeadId])
   @@unique([recipientId, matchedLeadId, type, enquiryPhone])
   @@index([recipientId, createdAt])
+}
+
+/// Raw inbound events from Meta Lead Ads webhook (for debugging and audit).
+model MetaWebhookEvent {
+  id          String   @id @default(cuid())
+  kind        String   @default("leadgen")
+  pageId      String?
+  formId      String?
+  leadgenId   String?
+  receivedAt  DateTime @default(now())
+  payload     Json
+  processedAt DateTime?
+  leadId      Int?
+  error       String?
+
+  @@index([receivedAt])
+  @@index([leadgenId])
 }
 
 model IcropLog {

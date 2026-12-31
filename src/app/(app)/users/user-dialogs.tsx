@@ -12,6 +12,7 @@ import { createUser, resetPassword, setUserActive, updateUser } from "./actions"
 export type UserRow = {
   id: string; name: string; email: string; phone: string; employeeCode: string; role: Role; isActive: boolean;
   branchId: string; teamLeaderId: string; rto: string;
+  icropId: string; icropPassword: string;
 };
 
 type Option = { value: string; label: string };
@@ -154,6 +155,15 @@ function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => v
           );
         })()}
         {!user && <PasswordInput error={fe.password} />}
+
+        <div className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-5">
+          <Field label="iCrop ID" name="icropId" error={fe.icropId} hint="Used to sign in to iCrop on this user's behalf.">
+            <input id="icropId" name="icropId" defaultValue={user?.icropId} className="input" placeholder="e.g. NIP123" autoComplete="off" />
+          </Field>
+          <Field label="iCrop password" name="icropPassword" error={fe.icropPassword}>
+            <input id="icropPassword" name="icropPassword" type="text" defaultValue={user?.icropPassword} className="input font-mono" placeholder="iCrop password" autoComplete="off" />
+          </Field>
+        </div>
       </div>
       <DrawerFooter onCancel={onClose} pending={pending} submitLabel={user ? "Save changes" : "Create user"} />
     </form>
