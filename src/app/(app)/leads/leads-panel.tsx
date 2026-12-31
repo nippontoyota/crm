@@ -100,7 +100,7 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
         const values = new URLSearchParams();
         new FormData(event.currentTarget).forEach((value, key) => values.set(key, String(value)));
         window.history.pushState(null, "", path + "?" + values);
-      } : undefined} key={`lead-filters-${qs({})}`} className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
+      } : undefined} key={`lead-filters-${qs({})}`} className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-3 sm:gap-3 sm:p-4">
         {params.view && <input type="hidden" name="view" value={params.view} />}
         {(cacCounts || followUpPeriods) && params.period && <input type="hidden" name="period" value={params.period} />}
         {params.due && <input type="hidden" name="due" value={params.due} />}

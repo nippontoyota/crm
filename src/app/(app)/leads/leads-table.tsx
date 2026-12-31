@@ -81,12 +81,12 @@ export function LeadsTable({
               )}
               <th className="px-4 py-3">Lead</th>
               <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Source</th>
-              <th className="px-4 py-3">Model</th>
-              {showCac && <th className="px-4 py-3">CAC</th>}
-              <th className="px-4 py-3">Sales Officer</th>
-              <th className="px-4 py-3">Next follow-up</th>
-              <th className="px-4 py-3">{dateLabel}</th>
+              <th className="hidden px-4 py-3 md:table-cell">Source</th>
+              <th className="hidden px-4 py-3 md:table-cell">Model</th>
+              {showCac && <th className="hidden px-4 py-3 md:table-cell">CAC</th>}
+              <th className="hidden px-4 py-3 md:table-cell">Sales Officer</th>
+              <th className="hidden px-4 py-3 md:table-cell">Next follow-up</th>
+              <th className="hidden px-4 py-3 md:table-cell">{dateLabel}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -120,6 +120,16 @@ export function LeadsTable({
                       </span>
                     )}
                   </p>
+                  {/* Mobile-only secondary info (hidden on >= md where dedicated columns are shown). */}
+                  <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-500 md:hidden">
+                    {r.model && <span>{r.model}</span>}
+                    {r.salesOfficer && <span>· SO: {r.salesOfficer}</span>}
+                    {r.nextFollowUp && (
+                      <span className={r.overdue ? "font-medium text-red-600" : r.dueToday ? "font-medium text-amber-700" : ""}>
+                        · Next: {r.nextFollowUp}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
@@ -135,11 +145,11 @@ export function LeadsTable({
                   )}
                   {r.reason && <p className="mt-0.5 text-xs text-slate-500">{r.reason}</p>}
                 </td>
-                <td className="px-4 py-3 text-slate-600">{r.source}</td>
-                <td className="px-4 py-3 text-slate-600">{r.model ?? "—"}</td>
-                {showCac && <td className="px-4 py-3 text-slate-600">{r.cac ?? <span className="text-amber-600">Unassigned</span>}</td>}
-                <td className="px-4 py-3 text-slate-600">{r.salesOfficer ?? "—"}</td>
-                <td className="px-4 py-3">
+                <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{r.source}</td>
+                <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{r.model ?? "—"}</td>
+                {showCac && <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{r.cac ?? <span className="text-amber-600">Unassigned</span>}</td>}
+                <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{r.salesOfficer ?? "—"}</td>
+                <td className="hidden px-4 py-3 md:table-cell">
                   {r.nextFollowUp ? (
                     <span className={r.overdue ? "font-medium text-red-600" : r.dueToday ? "font-medium text-amber-700" : "text-slate-600"}>
                       {r.nextFollowUp}
@@ -149,7 +159,7 @@ export function LeadsTable({
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-slate-600">{r.date}</td>
+                <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{r.date}</td>
               </tr>
               </Fragment>
             ))}

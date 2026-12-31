@@ -37,8 +37,8 @@ export function SoHeader({ name, view, counts }: { name: string; view: View; cou
         </Link>
       </div>
 
-      {/* KPI cards */}
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      {/* KPI cards — horizontal scroll on mobile so no card is stranded alone, grid on >= md. */}
+      <div className="-mx-4 mt-4 flex gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-5">
         {kpis.map((k) => {
           const Icon = k.icon;
           return (
@@ -46,23 +46,23 @@ export function SoHeader({ name, view, counts }: { name: string; view: View; cou
               key={k.label}
               href={`/dashboard?view=${k.view}${k.allTime ? "&from=&to=" : ""}`}
               scroll={false}
-              className="card flex items-start justify-between gap-3 p-4 transition-shadow hover:shadow-md"
+              className="card flex min-w-[160px] shrink-0 items-start justify-between gap-3 p-3 transition-shadow hover:shadow-md md:min-w-0 md:p-4"
             >
               <div className="min-w-0">
-                <p className="text-sm text-slate-500">{k.label}</p>
-                <p className="mt-1 text-3xl font-semibold leading-none">{k.value}</p>
-                <p className="mt-2 truncate text-xs text-slate-500">{k.hint}</p>
+                <p className="text-xs text-slate-500 md:text-sm">{k.label}</p>
+                <p className="mt-1 text-2xl font-semibold leading-none md:text-3xl">{k.value}</p>
+                <p className="mt-1.5 truncate text-[11px] text-slate-500 md:mt-2 md:text-xs">{k.hint}</p>
               </div>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">
-                <Icon size={20} />
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 md:h-10 md:w-10">
+                <Icon size={18} />
               </span>
             </FilterLink>
           );
         })}
       </div>
 
-      {/* Section bar */}
-      <nav className="card mt-4 grid grid-cols-3 gap-1 p-1.5 sm:grid-cols-6">
+      {/* Section bar — tighter on mobile; label fits under the icon. */}
+      <nav className="card mt-4 grid grid-cols-3 gap-1 p-1 sm:grid-cols-6 sm:p-1.5">
         {sections.map((s) => {
           const Icon = s.icon;
           const active = view === s.view;
@@ -71,14 +71,14 @@ export function SoHeader({ name, view, counts }: { name: string; view: View; cou
               key={s.view}
               href={`/dashboard?view=${s.view}`}
               scroll={false}
-              className={`flex flex-col items-center gap-1 rounded-lg px-2 py-2.5 text-center text-sm font-medium transition ${
+              className={`flex flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-center text-xs font-medium transition sm:gap-1 sm:px-2 sm:py-2.5 sm:text-sm ${
                 active ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"
               }`}
             >
               <Icon size={16} />
               <span className="leading-tight">{s.label}</span>
               <span
-                className={`rounded-full px-2 text-xs font-semibold ${
+                className={`rounded-full px-2 text-[11px] font-semibold sm:text-xs ${
                   s.alert ? "bg-red-600 text-white" : active ? "bg-white/25 text-white" : "bg-brand-100 text-brand-700"
                 }`}
               >
