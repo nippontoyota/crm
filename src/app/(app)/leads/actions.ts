@@ -238,10 +238,18 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
   const phone = normalizePhone(fd.get("phone"));
   if (!errors.phone && !isValidPhone(phone)) errors.phone = "Enter a valid 10-digit mobile number";
   const leadSubSource = String(fd.get("leadSubSource") ?? "");
-  if (contact.success && (user.role === "ADMIN" || user.role === "CAC")) {
-    if (!(MANUAL_LEAD_SOURCES as readonly string[]).includes(contact.data.source)) errors.source = "Select a lead source";
-    if (contact.data.source === "Tele-in" && !(TELE_IN_SUB_SOURCES as readonly string[]).includes(leadSubSource))
-      errors.leadSubSource = "Select a sub-source";
+  if (contact.success && (user.role === "ADMIN" || user.role === "SUB_ADMIN" || user.role === "CAC")) {
+    // Admin / Sub-admin / CAC pick from the DB-managed Sources catalog.
+    const dbSource = await prisma.source.findFirst({
+      where: { name: contact.data.source, isActive: true },
+      select: { id: true, subSources: { where: { isActive: true }, select: { name: true } } },
+    });
+    if (!dbSource) {
+      errors.source = "Select a lead source";
+    } else if (dbSource.subSources.length > 0) {
+      const allowed = new Set(dbSource.subSources.map((s) => s.name));
+      if (!allowed.has(leadSubSource)) errors.leadSubSource = "Select a sub-source";
+    }
   }
 
   // Sales Officer: their own lead (walk-in, cold call, service reference), qualified and kept with them.

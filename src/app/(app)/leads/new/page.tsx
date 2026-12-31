@@ -12,7 +12,11 @@ export default async function NewLeadPage() {
   const isAdminLike = user.role === "ADMIN" || user.role === "SUB_ADMIN";
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  const [options, cacs, subSourceCounts, marketingCategories, marketingPlans] = await Promise.all([
+  // Admin / Sub-admin / CAC pick from the DB-managed Source/SubSource catalog (Admin → Sources).
+  // Sales Officers keep their own short list (walk-in / cold call / service reference) which lives in lead-options.
+  // Marketing Agents use their own Category/Sub-category.
+  const needsDbSources = isAdminLike || user.role === "CAC";
+  const [options, cacs, subSourceCounts, marketingCategories, marketingPlans, dbSources] = await Promise.all([
     getQualifiedOptions(),
     isAdminLike ? getActiveCacs() : [],
     isAdminLike || user.role === "CAC" ? getLatestUploadSubSourceCounts() : Promise.resolve({}),
@@ -28,6 +32,16 @@ export default async function NewLeadPage() {
           where: { branchId: user.branchId, fromDate: { lte: today }, toDate: { gte: today } },
           orderBy: { createdAt: "desc" },
           select: { id: true, t3drId: true, subCategoryId: true, categoryId: true },
+        })
+      : Promise.resolve([]),
+    needsDbSources
+      ? prisma.source.findMany({
+          where: { isActive: true },
+          orderBy: { name: "asc" },
+          select: {
+            id: true, name: true,
+            subSources: { where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } },
+          },
         })
       : Promise.resolve([]),
   ]);
@@ -54,6 +68,7 @@ export default async function NewLeadPage() {
           subCategories: c.subCategories,
         }))}
         marketingPlans={marketingPlans}
+        dbSources={dbSources}
       />
     </div>
   );
