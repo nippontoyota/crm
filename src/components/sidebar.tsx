@@ -84,7 +84,9 @@ export function Sidebar({ role, counts }: { role: Role; counts: { due: number; o
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white md:flex">
       <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-        <Logo />
+        <span className="inline-flex h-9 w-11 items-center justify-center rounded-md bg-brand-600 text-white">
+          <Logo className="h-6" />
+        </span>
         <span className="font-semibold">Nippon CRM</span>
       </div>
       <div className="flex-1 overflow-y-auto">
