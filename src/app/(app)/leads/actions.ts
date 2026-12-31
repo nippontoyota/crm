@@ -788,6 +788,16 @@ export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Pr
     let rawMappings: unknown;
     try { rawMappings = JSON.parse(String(fd.get("sourceMappings") ?? "[]")); } catch { return { error: "Review the source CAC pools and try again", previewToken }; }
     if (!Array.isArray(rawMappings)) return { error: "Review the source CAC pools and try again", previewToken };
+    // Accept any source / sub-source that actually appears in the uploaded file (ignore rows that match an existing lead).
+    const fileSources = new Map<string, Set<string>>();
+    for (const row of rows) {
+      if (row.existingLeadId) continue;
+      const src = row.input.source?.trim();
+      if (!src) continue;
+      if (!fileSources.has(src)) fileSources.set(src, new Set());
+      const sub = row.input.leadSubSource?.trim();
+      if (sub) fileSources.get(src)!.add(sub);
+    }
     const sourcePools: Record<string, string[]> = {};
     for (const item of rawMappings) {
       if (!item || typeof item !== "object") return { error: "Review the source CAC pools and try again", previewToken };
@@ -795,22 +805,24 @@ export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Pr
       const rawSubSources = item.leadSubSources;
       const rawCacIds = item.cacIds;
       if (!source) continue;
-      if (!(MANUAL_LEAD_SOURCES as readonly string[]).includes(source)) return { error: `Unknown lead source: ${source}`, previewToken };
+      if (!fileSources.has(source)) return { error: `Source "${source}" is not in the uploaded file`, previewToken };
       if (!Array.isArray(rawCacIds) || rawCacIds.length === 0 || rawCacIds.some(id => typeof id !== "string" || !activeCacIds.has(id)))
         return { error: `Choose one or more active CACs for the ${source} pool`, previewToken };
       const cacPool = [...new Set(rawCacIds as string[])];
-      if (source === "Tele-in") {
-        if (!Array.isArray(rawSubSources) || rawSubSources.length === 0 || rawSubSources.some(value => typeof value !== "string" || !(TELE_IN_SUB_SOURCES as readonly string[]).includes(value)))
-          return { error: "Select one or more sub-sources for the Tele-in pool", previewToken };
+      if (Array.isArray(rawSubSources) && rawSubSources.length > 0) {
+        const subsInFile = fileSources.get(source)!;
+        for (const value of rawSubSources) {
+          if (typeof value !== "string" || !subsInFile.has(value))
+            return { error: `Sub-source "${value}" is not in the uploaded file under ${source}`, previewToken };
+        }
         for (const leadSubSource of [...new Set(rawSubSources as string[])]) {
           const key = sourceAssignmentKey(source, leadSubSource);
           if (Object.hasOwn(sourcePools, key)) return { error: `${leadSubSource} is already mapped to another source pool`, previewToken };
           sourcePools[key] = cacPool;
         }
       } else {
-        if (Array.isArray(rawSubSources) && rawSubSources.length > 0) return { error: "CAC TeleOut does not use sub-sources", previewToken };
         const key = sourceAssignmentKey(source);
-        if (Object.hasOwn(sourcePools, key)) return { error: "CAC TeleOut is mapped more than once", previewToken };
+        if (Object.hasOwn(sourcePools, key)) return { error: `${source} is mapped more than once`, previewToken };
         sourcePools[key] = cacPool;
       }
     }

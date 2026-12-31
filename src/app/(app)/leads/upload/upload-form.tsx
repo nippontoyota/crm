@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Plus, Trash2 } from "lucide-react";
 import { ChoiceGroup, Field, FormError, SubmitButton, submitKeepingValues } from "@/components/ui";
-import { leadSourceLabel, MANUAL_LEAD_SOURCES, TELE_IN_SUB_SOURCES } from "@/lib/lead-options";
+import { leadSourceLabel, TELE_IN_SUB_SOURCES } from "@/lib/lead-options";
 import { previewUploadLeads, uploadLeads, type UploadPreviewResult, type UploadResult } from "../actions";
 
 const MODES = ["Round robin", "Equal distribution", "Assign by source", "Assign all to one CAC", "Leave unassigned"] as const;
@@ -42,13 +42,25 @@ export function UploadForm({ cacs, subSourceCounts }: { cacs: { id: string; name
     }
     return counts;
   }, [activePreview, subSourceCounts]);
-  const previewSourceCounts = useMemo(() => {
-    const counts: Record<string, number> = { "Tele-in": 0, "CAC TeleOut": 0 };
+  // Source names + sub-source names actually present in the uploaded file (ignore rows that match an existing lead).
+  const fileSources = useMemo(() => {
+    const map = new Map<string, { count: number; subSources: Map<string, number> }>();
     for (const row of activePreview?.rows ?? []) {
-      if (Object.hasOwn(counts, row.input.source)) counts[row.input.source]++;
+      if (row.existingLeadId) continue;
+      const src = row.input.source?.trim();
+      if (!src) continue;
+      let entry = map.get(src);
+      if (!entry) { entry = { count: 0, subSources: new Map() }; map.set(src, entry); }
+      entry.count++;
+      const sub = row.input.leadSubSource?.trim();
+      if (sub) entry.subSources.set(sub, (entry.subSources.get(sub) ?? 0) + 1);
     }
-    return counts;
+    return map;
   }, [activePreview]);
+  const previewSourceOptions = useMemo(
+    () => [...fileSources.entries()].map(([source, info]) => ({ source, count: info.count })).sort((a, b) => a.source.localeCompare(b.source)),
+    [fileSources],
+  );
   const pages = Math.max(1, Math.ceil(shownRows.length / PAGE_SIZE));
   const pageRows = shownRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const missingDuplicateDecisions = duplicateRows.filter(row => !duplicateDecisions[row.row]).length;
@@ -210,25 +222,29 @@ export function UploadForm({ cacs, subSourceCounts }: { cacs: { id: string; name
             </p>
           </Field>
           {mode === "Equal distribution" && <Field label="CAC pool" name="poolCacIds">{cacs.length ? <div className="grid gap-2 sm:grid-cols-2">{cacs.map(cac => <label key={cac.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><input type="checkbox" checked={poolCacIds.includes(cac.id)} onChange={e => setPoolCacIds(v => toggleId(v, cac.id, e.target.checked))} className="size-4 shrink-0 accent-brand-600" />{cac.name}</label>)}</div> : <p className="text-sm text-amber-700">Add an active CAC before uploading with this mode.</p>}</Field>}
-          {mode === "Assign by source" && <div className="space-y-4 rounded-lg border border-slate-200 p-4"><div><h3 className="text-sm font-medium text-slate-800">Source pools</h3><p className="mt-1 text-xs text-slate-500">Map a source or Tele-in sub-source to a CAC pool. Unmapped leads use the fallback CAC.</p></div>
+          {mode === "Assign by source" && <div className="space-y-4 rounded-lg border border-slate-200 p-4"><div><h3 className="text-sm font-medium text-slate-800">Source pools</h3><p className="mt-1 text-xs text-slate-500">Map a source (or a specific sub-source under it) to a CAC pool. Unmapped leads use the fallback CAC.</p></div>
             {sourceMappings.map((mapping, index) => {
-              const usedElsewhere = new Set(sourceMappings.flatMap((item, otherIndex) => otherIndex === index ? [] : item.leadSubSources));
-              const availableSubSources = TELE_IN_SUB_SOURCES.filter(source => !usedElsewhere.has(source) && (visibleSubSourceCounts[source] ?? 0) > 0);
+              const info = mapping.source ? fileSources.get(mapping.source) : undefined;
+              const subsInFile = info ? [...info.subSources.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)) : [];
+              const usedElsewhere = new Set(sourceMappings.flatMap((item, otherIndex) => otherIndex === index || item.source !== mapping.source ? [] : item.leadSubSources));
+              const availableSubSources = subsInFile.filter(sub => !usedElsewhere.has(sub.name));
               return <div key={index} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
               <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(14rem,1fr)_2.5rem]">
                 <Field label="Source type" name={`source-${index}`}>
                   <select value={mapping.source} onChange={event => setSourceMappings(current => current.map((item, i) => i === index ? { ...item, source: event.target.value, leadSubSources: [] } : item))} className="input w-full">
-                    <option value="">Select source</option>{MANUAL_LEAD_SOURCES.map(source => <option key={source} value={source}>{source} · {previewSourceCounts[source] ?? 0}</option>)}
+                    <option value="">Select source</option>
+                    {previewSourceOptions.length === 0 && <option value="" disabled>Upload a file first</option>}
+                    {previewSourceOptions.map(({ source, count }) => <option key={source} value={source}>{source} · {count}</option>)}
                   </select>
                 </Field>
                 <button type="button" onClick={() => setSourceMappings(current => current.filter((_, i) => i !== index))} disabled={sourceMappings.length === 1} className="btn-secondary flex size-10 items-center justify-center p-0" aria-label="Remove source mapping"><Trash2 size={16} /></button>
               </div>
-              {mapping.source === "Tele-in" && <fieldset><legend className="mb-2 text-xs font-medium text-slate-600">Sub-sources · select one or more</legend>
-                {availableSubSources.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{availableSubSources.map(source => <label key={source} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-                  <input type="checkbox" checked={mapping.leadSubSources.includes(source)} onChange={event => setSourceMappings(current => current.map((item, i) => i === index ? { ...item, leadSubSources: toggleId(item.leadSubSources, source, event.target.checked) } : item))} className="size-4 shrink-0 accent-brand-600" />
-                  <span>{source} <span className="text-slate-500">· {visibleSubSourceCounts[source] ?? 0}</span></span>
-                </label>)}</div> : <p className="text-sm text-slate-500">All sub-sources are already used by another pool.</p>}
-                <p className="mt-2 text-xs text-slate-500">Showing sub-sources found in this file’s preview. Selected sub-sources are hidden from other pools.</p>
+              {mapping.source && subsInFile.length > 0 && <fieldset><legend className="mb-2 text-xs font-medium text-slate-600">Sub-sources · optional, select one or more to split this source</legend>
+                {availableSubSources.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{availableSubSources.map(sub => <label key={sub.name} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                  <input type="checkbox" checked={mapping.leadSubSources.includes(sub.name)} onChange={event => setSourceMappings(current => current.map((item, i) => i === index ? { ...item, leadSubSources: toggleId(item.leadSubSources, sub.name, event.target.checked) } : item))} className="size-4 shrink-0 accent-brand-600" />
+                  <span>{sub.name} <span className="text-slate-500">· {sub.count}</span></span>
+                </label>)}</div> : <p className="text-sm text-slate-500">All sub-sources under {mapping.source} are already used by another pool.</p>}
+                <p className="mt-2 text-xs text-slate-500">Leave empty to map every row of this source to the pool. Selected sub-sources are hidden from other pools of the same source.</p>
               </fieldset>}
               <fieldset><legend className="mb-2 text-xs font-medium text-slate-600">CAC pool</legend><div className="grid gap-2 sm:grid-cols-2">{cacs.map(cac => <label key={cac.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><input type="checkbox" checked={mapping.cacIds.includes(cac.id)} onChange={event => setSourceMappings(current => current.map((item, i) => i === index ? { ...item, cacIds: toggleId(item.cacIds, cac.id, event.target.checked) } : item))} className="size-4 shrink-0 accent-brand-600" />{cac.name}</label>)}</div></fieldset>
             </div>; })}
