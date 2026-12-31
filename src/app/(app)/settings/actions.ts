@@ -174,14 +174,17 @@ const SourceSchema = z.object({
   id: optionalString(),
   name: z.string().trim().min(2, "Enter a source name").max(60),
   icropSourceCode: optionalString(z.string().max(20)),
+  // Optional: add one sub-source in the same form (dependent on icropSourceCode).
+  icropSubSourceCode: optionalString(z.string().max(20)),
 });
 
 export async function saveSource(_: FormState, fd: FormData): Promise<FormState> {
   await assertRole("ADMIN");
   const parsed = SourceSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { id, name, icropSourceCode } = parsed.data;
+  const { id, name, icropSourceCode, icropSubSourceCode } = parsed.data;
   // Clear sub-source i-CROP mappings when the parent's i-CROP code changes: Source2 options cascade on Source1.
+  let sourceId = id;
   try {
     if (id) {
       const prev = await prisma.source.findUnique({ where: { id }, select: { icropSourceCode: true } });
@@ -190,15 +193,46 @@ export async function saveSource(_: FormState, fd: FormData): Promise<FormState>
         await prisma.subSource.updateMany({ where: { sourceId: id }, data: { icropSubSourceCode: null } });
       }
     } else {
-      await prisma.source.create({ data: { name, icropSourceCode: icropSourceCode ?? null } });
+      const created = await prisma.source.create({ data: { name, icropSourceCode: icropSourceCode ?? null }, select: { id: true } });
+      sourceId = created.id;
     }
   } catch (e) {
     if (isUnique(e)) return { fieldErrors: { name: "A source with this name already exists" } };
     throw e;
   }
+
+  let subAdded = false;
+  if (sourceId && icropSubSourceCode) {
+    const { ICROP_SOURCES } = await import("@/lib/icrop-sources");
+    const catalog = ICROP_SOURCES.find((s) => s.value === (icropSourceCode ?? ""));
+    const label = catalog?.subSources.find((s) => s.value === icropSubSourceCode)?.label;
+    if (!label) return { fieldErrors: { icropSubSourceCode: "Select a sub-source that belongs to the selected i-CROP Mode/Source" } };
+
+    const existing = await prisma.subSource.findFirst({
+      where: {
+        sourceId,
+        OR: [
+          { icropSubSourceCode },
+          { name: { equals: label, mode: "insensitive" } },
+        ],
+      },
+      select: { id: true, icropSubSourceCode: true },
+    });
+    if (!existing) {
+      await prisma.subSource.create({
+        data: { name: label, sourceId, icropSubSourceCode, isActive: true },
+      });
+      subAdded = true;
+    } else if (!existing.icropSubSourceCode) {
+      await prisma.subSource.update({ where: { id: existing.id }, data: { icropSubSourceCode, name: label, isActive: true } });
+      subAdded = true;
+    }
+  }
+
   revalidateTag("lead-options");
   revalidatePath("/settings/sources");
-  return { ok: true, message: id ? "Source updated" : `Source "${name}" added` };
+  const base = id ? "Source updated" : `Source "${name}" added`;
+  return { ok: true, message: subAdded ? `${base} and sub-source added` : base };
 }
 
 const SubSourceSchema = z.object({
@@ -232,21 +266,57 @@ export async function setSourceActive(id: string, isActive: boolean) {
 
 export async function addSubSources(_: FormState, fd: FormData): Promise<FormState> {
   await assertRole("ADMIN");
+  // Single-select (preferred) with backward-compat for multi values.
+  const rawCodes = [
+    ...fd.getAll("icropSubSourceCodes"),
+    ...fd.getAll("icropSubSourceCode"),
+  ].map((v) => String(v).trim()).filter(Boolean);
+
   const parsed = z
-    .object({ sourceId: z.string().min(1), names: z.string().trim().min(1, "Enter at least one sub-source") })
-    .safeParse(Object.fromEntries(fd));
+    .object({
+      sourceId: z.string().min(1),
+      names: optionalString(z.string()),
+    })
+    .safeParse({ sourceId: fd.get("sourceId"), names: fd.get("names") ?? undefined });
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
 
-  const source = await prisma.source.findUnique({ where: { id: parsed.data.sourceId }, select: { id: true } });
+  const source = await prisma.source.findUnique({
+    where: { id: parsed.data.sourceId },
+    select: { id: true, icropSourceCode: true },
+  });
   if (!source) return { fieldErrors: { names: "Select a valid source" } };
 
-  const names = [...new Set(parsed.data.names.split(/[\n,]/).map((s) => s.trim()).filter(Boolean))];
-  const existing = await prisma.subSource.findMany({ where: { sourceId: source.id }, select: { name: true } });
-  const have = new Set(existing.map((s) => s.name.toLocaleLowerCase("en-US")));
-  const toAdd = names.filter((n) => !have.has(n.toLocaleLowerCase("en-US")));
-  if (toAdd.length === 0) return { fieldErrors: { names: "These sub-sources already exist" } };
+  type ToAdd = { name: string; sourceId: string; icropSubSourceCode: string | null };
+  let toAdd: ToAdd[] = [];
 
-  await prisma.subSource.createMany({ data: toAdd.map((name) => ({ name, sourceId: source.id })) });
+  if (rawCodes.length > 0) {
+    const { ICROP_SOURCES } = await import("@/lib/icrop-sources");
+    const catalog = ICROP_SOURCES.find((s) => s.value === source.icropSourceCode);
+    const allowed = new Map((catalog?.subSources ?? []).map((s) => [s.value, s.label]));
+    const picked: ToAdd[] = [];
+    for (const code of [...new Set(rawCodes)]) {
+      const label = allowed.get(code);
+      if (label) picked.push({ name: label, sourceId: source.id, icropSubSourceCode: code });
+    }
+    if (picked.length === 0) return { fieldErrors: { names: "Select a valid sub-source for this source" } };
+    toAdd = picked;
+  } else {
+    const namesRaw = (parsed.data.names ?? "").trim();
+    if (!namesRaw) return { fieldErrors: { names: "Select a sub-source" } };
+    const names = [...new Set(namesRaw.split(/[\n,]/).map((s) => s.trim()).filter(Boolean))];
+    toAdd = names.map((name) => ({ name, sourceId: source.id, icropSubSourceCode: null }));
+  }
+
+  const existing = await prisma.subSource.findMany({
+    where: { sourceId: source.id },
+    select: { name: true, icropSubSourceCode: true },
+  });
+  const haveNames = new Set(existing.map((s) => s.name.toLocaleLowerCase("en-US")));
+  const haveCodes = new Set(existing.map((s) => s.icropSubSourceCode).filter((v): v is string => !!v));
+  toAdd = toAdd.filter((n) => !haveNames.has(n.name.toLocaleLowerCase("en-US")) && !(n.icropSubSourceCode && haveCodes.has(n.icropSubSourceCode)));
+  if (toAdd.length === 0) return { fieldErrors: { names: "This sub-source already exists" } };
+
+  await prisma.subSource.createMany({ data: toAdd });
   revalidateTag("lead-options");
   revalidatePath("/settings/sources");
   return { ok: true, message: `${toAdd.length} sub-source${toAdd.length === 1 ? "" : "s"} added` };
@@ -257,6 +327,103 @@ export async function setSubSourceActive(id: string, isActive: boolean) {
   await prisma.subSource.update({ where: { id }, data: { isActive } });
   revalidateTag("lead-options");
   revalidatePath("/settings/sources");
+}
+
+export async function syncIcropSources(): Promise<FormState> {
+  await assertRole("ADMIN");
+  const { ICROP_SOURCES } = await import("@/lib/icrop-sources");
+
+  let sourcesCreated = 0;
+  let sourcesUpdated = 0;
+  let subsCreated = 0;
+  let subsUpdated = 0;
+
+  for (const icrop of ICROP_SOURCES) {
+    const existing = await prisma.source.findFirst({
+      where: { icropSourceCode: icrop.value },
+      select: { id: true, name: true },
+    });
+
+    let sourceId: string;
+    if (existing) {
+      sourceId = existing.id;
+      if (existing.name !== icrop.label) {
+        // Avoid unique-name collision: only rename when safe.
+        const nameClash = await prisma.source.findFirst({
+          where: { name: { equals: icrop.label, mode: "insensitive" }, NOT: { id: existing.id } },
+          select: { id: true },
+        });
+        if (!nameClash) {
+          await prisma.source.update({ where: { id: existing.id }, data: { name: icrop.label, isActive: true } });
+          sourcesUpdated++;
+        } else {
+          await prisma.source.update({ where: { id: existing.id }, data: { isActive: true } });
+        }
+      } else {
+        await prisma.source.update({ where: { id: existing.id }, data: { isActive: true } });
+      }
+    } else {
+      // Try match by name (case-insensitive) to avoid duplicates, then attach icrop code.
+      const byName = await prisma.source.findFirst({
+        where: { name: { equals: icrop.label, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (byName) {
+        sourceId = byName.id;
+        await prisma.source.update({ where: { id: byName.id }, data: { icropSourceCode: icrop.value, isActive: true, name: icrop.label } });
+        sourcesUpdated++;
+      } else {
+        const created = await prisma.source.create({ data: { name: icrop.label, icropSourceCode: icrop.value, isActive: true } });
+        sourceId = created.id;
+        sourcesCreated++;
+      }
+    }
+
+    for (const sub of icrop.subSources) {
+      const existingSub = await prisma.subSource.findFirst({
+        where: { sourceId, icropSubSourceCode: sub.value },
+        select: { id: true, name: true },
+      });
+      if (existingSub) {
+        if (existingSub.name !== sub.label) {
+          const nameClash = await prisma.subSource.findFirst({
+            where: { sourceId, name: { equals: sub.label, mode: "insensitive" }, NOT: { id: existingSub.id } },
+            select: { id: true },
+          });
+          if (!nameClash) {
+            await prisma.subSource.update({ where: { id: existingSub.id }, data: { name: sub.label, isActive: true } });
+            subsUpdated++;
+          } else {
+            await prisma.subSource.update({ where: { id: existingSub.id }, data: { isActive: true } });
+          }
+        } else {
+          await prisma.subSource.update({ where: { id: existingSub.id }, data: { isActive: true } });
+        }
+      } else {
+        const byName = await prisma.subSource.findFirst({
+          where: { sourceId, name: { equals: sub.label, mode: "insensitive" } },
+          select: { id: true },
+        });
+        if (byName) {
+          await prisma.subSource.update({ where: { id: byName.id }, data: { icropSubSourceCode: sub.value, isActive: true, name: sub.label } });
+          subsUpdated++;
+        } else {
+          await prisma.subSource.create({ data: { name: sub.label, sourceId, icropSubSourceCode: sub.value, isActive: true } });
+          subsCreated++;
+        }
+      }
+    }
+  }
+
+  revalidateTag("lead-options");
+  revalidatePath("/settings/sources");
+  const parts = [
+    sourcesCreated ? `${sourcesCreated} source${sourcesCreated === 1 ? "" : "s"} added` : null,
+    sourcesUpdated ? `${sourcesUpdated} source${sourcesUpdated === 1 ? "" : "s"} updated` : null,
+    subsCreated ? `${subsCreated} sub-source${subsCreated === 1 ? "" : "s"} added` : null,
+    subsUpdated ? `${subsUpdated} sub-source${subsUpdated === 1 ? "" : "s"} updated` : null,
+  ].filter(Boolean);
+  return { ok: true, message: parts.length ? `i-CROP catalog synced: ${parts.join(", ")}.` : "i-CROP catalog already in sync." };
 }
 
 /* ---------- Marketing categories & sub-categories ---------- */
