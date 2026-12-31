@@ -14,12 +14,20 @@ type MarketingCategoryOption = {
   subCategories: { id: string; name: string }[];
 };
 
+type MarketingPlanOption = {
+  id: string;
+  t3drId: string;
+  subCategoryId: string;
+  categoryId: string;
+};
+
 export function AddLeadForm({
-  role, options, cacs, subSourceCounts = {}, today, cancelHref = "/leads", marketingCategories = [],
-}: { role: string; options: QualifiedOptions; cacs: { id: string; name: string }[]; subSourceCounts?: Record<string, number>; today: string; cancelHref?: string; marketingCategories?: MarketingCategoryOption[] }) {
+  role, options, cacs, subSourceCounts = {}, today, cancelHref = "/leads", marketingCategories = [], marketingPlans = [],
+}: { role: string; options: QualifiedOptions; cacs: { id: string; name: string }[]; subSourceCounts?: Record<string, number>; today: string; cancelHref?: string; marketingCategories?: MarketingCategoryOption[]; marketingPlans?: MarketingPlanOption[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addLead, undefined);
   const [source, setSource] = useState<string>("Tele-in");
   const [marketingCategoryId, setMarketingCategoryId] = useState<string>("");
+  const [marketingSubCategoryId, setMarketingSubCategoryId] = useState<string>("");
   const fe = state?.fieldErrors ?? {};
   const hasErrors = Object.keys(fe).length > 0;
   const isSo = role === "SALES_OFFICER";
@@ -27,6 +35,9 @@ export function AddLeadForm({
   // CAC and Sales Officers add leads they have already spoken to, so they answer the qualification questions.
   const isCac = role === "CAC" || isSo;
   const marketingSubOptions = marketingCategories.find((c) => c.id === marketingCategoryId)?.subCategories ?? [];
+  const matchingPlans = marketingSubCategoryId
+    ? marketingPlans.filter((p) => p.subCategoryId === marketingSubCategoryId)
+    : [];
 
   return (
     <form onSubmit={submitKeepingValues(action)} className="mt-6 space-y-6">
@@ -71,6 +82,8 @@ export function AddLeadForm({
                 <select
                   id="marketingSubCategoryId"
                   name="marketingSubCategoryId"
+                  value={marketingSubCategoryId}
+                  onChange={(e) => setMarketingSubCategoryId(e.target.value)}
                   className="input"
                   disabled={!marketingCategoryId}
                   required
@@ -81,6 +94,23 @@ export function AddLeadForm({
                   ))}
                 </select>
               </Field>
+              {marketingSubCategoryId && (
+                <Field
+                  label="T3DR ID"
+                  name="marketingPlanId"
+                  error={fe.marketingPlanId}
+                  hint={matchingPlans.length === 0
+                    ? "No active plan today for this sub-category. Ask your Marketing Branch Head to add one."
+                    : undefined}
+                >
+                  <select id="marketingPlanId" name="marketingPlanId" defaultValue="" className="input" disabled={matchingPlans.length === 0}>
+                    <option value="">{matchingPlans.length === 0 ? "No active plan today" : "Select T3DR ID (optional)"}</option>
+                    {matchingPlans.map((p) => (
+                      <option key={p.id} value={p.id}>{p.t3drId}</option>
+                    ))}
+                  </select>
+                </Field>
+              )}
             </>
           ) : (
             <Field label="Lead source" name="source" error={fe.source} required>

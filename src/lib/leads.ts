@@ -58,6 +58,8 @@ export type NewLeadInput = {
   eventName?: string | null;
   marketingCategory?: string | null;
   marketingSubCategory?: string | null;
+  marketingPlanId?: string | null;
+  t3drId?: string | null;
   enquiryNote?: string | null;
   modelId?: string | null;
 };

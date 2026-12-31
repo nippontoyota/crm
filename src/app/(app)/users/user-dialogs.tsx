@@ -35,11 +35,12 @@ const ROLE_VALUE: Record<string, Role> = {
   "Team Leader": "TEAM_LEADER",
   "Sales Manager": "SALES_MANAGER",
   "Marketing Agent": "MARKETING_AGENT",
+  "Marketing Branch Head": "MARKETING_BRANCH_HEAD",
   "Used Cars": "USED_CARS",
 };
 const ROLE_CHOICES = Object.keys(ROLE_VALUE);
 const ROLE_CHOICE: Partial<Record<Role, string>> = Object.fromEntries(Object.entries(ROLE_VALUE).map(([k, v]) => [v, k]));
-const BRANCH_ROLES: Role[] = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER", "MARKETING_AGENT"];
+const BRANCH_ROLES: Role[] = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER", "MARKETING_AGENT", "MARKETING_BRANCH_HEAD"];
 
 function generatePassword() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
@@ -124,6 +125,7 @@ function UserForm({ user, onClose, onSaved }: { user?: UserRow; onClose: () => v
               : role === "SALES_OFFICER" ? "Qualified leads for this branch can be given to this Sales Officer."
               : role === "TEAM_LEADER" ? (branchId ? `Reports to the branch's Sales Manager: ${managers[branchId] ?? "not added yet"}.` : "Reports to the branch's Sales Manager.")
               : role === "MARKETING_AGENT" ? "Marketing in-charge for this branch. Marketing leads will be tagged to this branch."
+              : role === "MARKETING_BRANCH_HEAD" ? "Marketing Branch Head oversees the Marketing in-charges of this branch and sets their plans."
               : "Each branch has one Sales Manager. All Team Leaders of the branch report to them."
             }
           >

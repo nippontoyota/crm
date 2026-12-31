@@ -16,6 +16,7 @@ enum Role {
   CAC
   SALES_OFFICER
   MARKETING_AGENT
+  MARKETING_BRANCH_HEAD
   TEAM_LEADER
   SALES_MANAGER
   USED_CARS
@@ -130,9 +131,35 @@ model MarketingSubCategory {
   createdAt  DateTime          @default(now())
   categoryId String
   category   MarketingCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  plans      MarketingPlan[]
 
   @@unique([categoryId, name])
   @@index([categoryId, isActive])
+}
+
+/// Marketing plan a Marketing Branch Head creates up-front. When a Marketing
+/// in-charge adds a lead whose category/sub-category match an active plan
+/// (today between fromDate and toDate), the plan's T3DR ID is offered as a
+/// drop-down to tag the lead against that plan.
+model MarketingPlan {
+  id             String   @id @default(cuid())
+  branchId       String
+  branch         Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  fromDate       DateTime @db.Date
+  toDate         DateTime @db.Date
+  categoryId     String
+  subCategoryId  String
+  subCategory    MarketingSubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Restrict)
+  t3drId         String
+  budget         Decimal  @db.Decimal(14, 2)
+  tkmShare       Decimal  @db.Decimal(14, 2)
+  nipponShare    Decimal  @db.Decimal(14, 2)
+  createdById    String?
+  createdAt      DateTime @default(now())
+  leads          Lead[]
+
+  @@index([branchId, fromDate, toDate])
+  @@index([subCategoryId])
 }
 
 model Branch {
@@ -145,6 +172,7 @@ model Branch {
   cluster   Cluster? @relation(fields: [clusterId], references: [id], onDelete: SetNull)
   users     User[]
   leads     Lead[]
+  marketingPlans MarketingPlan[]
 }
 
 model CarModel {
@@ -234,6 +262,10 @@ model Lead {
   /// Marketing category and sub-category picked by the Marketing Agent (snapshot of the label).
   marketingCategory    String?
   marketingSubCategory String?
+  /// Matching marketing plan (and its T3DR ID) selected when the lead was added.
+  marketingPlanId      String?
+  marketingPlan        MarketingPlan? @relation(fields: [marketingPlanId], references: [id], onDelete: SetNull)
+  t3drId               String?
   /// Free text that came with the enquiry (from the source, the uploader or the marketing agent).
   enquiryNote       String?
   status            LeadStatus @default(FRESH)

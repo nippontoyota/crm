@@ -53,6 +53,11 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
       ];
     case "MARKETING_AGENT":
       return [{ items: [dashboard, { href: "/leads", label: "My Leads", icon: List, exact: true }, { href: "/leads/new", label: "Add Lead", icon: Plus }] }];
+    case "MARKETING_BRANCH_HEAD":
+      return [{ items: [
+        { href: "/marketing-head?tab=reports", label: "Reports", icon: LayoutDashboard },
+        { href: "/marketing-head?tab=plan", label: "Plan", icon: CalendarClock },
+      ] }];
     case "SALES_OFFICER":
       return [{ items: [
         dashboard,

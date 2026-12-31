@@ -308,9 +308,12 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
   const isAgent = user.role === "MARKETING_AGENT";
   let marketingCategoryName: string | null = null;
   let marketingSubCategoryName: string | null = null;
+  let marketingPlanId: string | null = null;
+  let t3drId: string | null = null;
   if (isAgent) {
     const categoryId = String(fd.get("marketingCategoryId") ?? "").trim();
     const subCategoryId = String(fd.get("marketingSubCategoryId") ?? "").trim();
+    const planId = String(fd.get("marketingPlanId") ?? "").trim();
     if (!categoryId) errors.marketingCategoryId = "Select a category";
     if (!subCategoryId) errors.marketingSubCategoryId = "Select a sub-category";
     if (categoryId && subCategoryId) {
@@ -325,6 +328,21 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
         marketingSubCategoryName = sub.name;
       }
     }
+    if (planId && user.branchId) {
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const plan = await prisma.marketingPlan.findUnique({
+        where: { id: planId },
+        select: { t3drId: true, branchId: true, subCategoryId: true, fromDate: true, toDate: true },
+      });
+      if (plan && plan.branchId === user.branchId && plan.subCategoryId === subCategoryId
+          && plan.fromDate <= today && plan.toDate >= today) {
+        marketingPlanId = planId;
+        t3drId = plan.t3drId;
+      } else {
+        errors.marketingPlanId = "Select a valid active plan for today";
+      }
+    }
   }
   if (Object.keys(errors).length || !contact.success) return { fieldErrors: errors };
 
@@ -336,6 +354,8 @@ export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
       eventName: isAgent ? marketingSubCategoryName : null,
       marketingCategory: marketingCategoryName,
       marketingSubCategory: marketingSubCategoryName,
+      marketingPlanId,
+      t3drId,
     }],
     { assignment, createdById: user.id, actor: { id: user.id, role: user.role, branchId: user.branchId } },
   );

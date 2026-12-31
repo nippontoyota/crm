@@ -8,15 +8,25 @@ import { AddLeadForm } from "./add-lead-form";
 
 export default async function NewLeadPage() {
   const user = await requireRole("ADMIN", "CAC", "MARKETING_AGENT");
-  const [options, cacs, subSourceCounts, marketingCategories] = await Promise.all([
+  const isMarketing = user.role === "MARKETING_AGENT";
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const [options, cacs, subSourceCounts, marketingCategories, marketingPlans] = await Promise.all([
     getQualifiedOptions(),
     user.role === "ADMIN" ? getActiveCacs() : [],
     user.role === "ADMIN" || user.role === "CAC" ? getLatestUploadSubSourceCounts() : Promise.resolve({}),
-    user.role === "MARKETING_AGENT"
+    isMarketing
       ? prisma.marketingCategory.findMany({
           where: { isActive: true },
           orderBy: { name: "asc" },
           include: { subCategories: { where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } } },
+        })
+      : Promise.resolve([]),
+    isMarketing && user.branchId
+      ? prisma.marketingPlan.findMany({
+          where: { branchId: user.branchId, fromDate: { lte: today }, toDate: { gte: today } },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, t3drId: true, subCategoryId: true, categoryId: true },
         })
       : Promise.resolve([]),
   ]);
@@ -41,6 +51,7 @@ export default async function NewLeadPage() {
           name: c.name,
           subCategories: c.subCategories,
         }))}
+        marketingPlans={marketingPlans}
       />
     </div>
   );
