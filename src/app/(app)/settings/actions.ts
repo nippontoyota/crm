@@ -173,23 +173,54 @@ export async function setVariantColorActive(id: string, isActive: boolean) {
 const SourceSchema = z.object({
   id: optionalString(),
   name: z.string().trim().min(2, "Enter a source name").max(60),
+  icropSourceCode: optionalString(z.string().max(20)),
 });
 
 export async function saveSource(_: FormState, fd: FormData): Promise<FormState> {
   await assertRole("ADMIN");
   const parsed = SourceSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { id, name } = parsed.data;
+  const { id, name, icropSourceCode } = parsed.data;
+  // Clear sub-source i-CROP mappings when the parent's i-CROP code changes: Source2 options cascade on Source1.
   try {
-    if (id) await prisma.source.update({ where: { id }, data: { name } });
-    else await prisma.source.create({ data: { name } });
+    if (id) {
+      const prev = await prisma.source.findUnique({ where: { id }, select: { icropSourceCode: true } });
+      await prisma.source.update({ where: { id }, data: { name, icropSourceCode: icropSourceCode ?? null } });
+      if (prev && prev.icropSourceCode !== (icropSourceCode ?? null)) {
+        await prisma.subSource.updateMany({ where: { sourceId: id }, data: { icropSubSourceCode: null } });
+      }
+    } else {
+      await prisma.source.create({ data: { name, icropSourceCode: icropSourceCode ?? null } });
+    }
   } catch (e) {
     if (isUnique(e)) return { fieldErrors: { name: "A source with this name already exists" } };
     throw e;
   }
   revalidateTag("lead-options");
   revalidatePath("/settings/sources");
-  return { ok: true, message: id ? "Source renamed" : `Source "${name}" added` };
+  return { ok: true, message: id ? "Source updated" : `Source "${name}" added` };
+}
+
+const SubSourceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1, "Enter a sub-source name").max(60),
+  icropSubSourceCode: optionalString(z.string().max(20)),
+});
+
+export async function saveSubSource(_: FormState, fd: FormData): Promise<FormState> {
+  await assertRole("ADMIN");
+  const parsed = SubSourceSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const { id, name, icropSubSourceCode } = parsed.data;
+  try {
+    await prisma.subSource.update({ where: { id }, data: { name, icropSubSourceCode: icropSubSourceCode ?? null } });
+  } catch (e) {
+    if (isUnique(e)) return { fieldErrors: { name: "A sub-source with this name already exists under this source" } };
+    throw e;
+  }
+  revalidateTag("lead-options");
+  revalidatePath("/settings/sources");
+  return { ok: true, message: "Sub-source updated" };
 }
 
 export async function setSourceActive(id: string, isActive: boolean) {

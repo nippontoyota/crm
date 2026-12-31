@@ -97,6 +97,8 @@ model Source {
   name       String      @unique
   isActive   Boolean     @default(true)
   createdAt  DateTime    @default(now())
+  /// Matching i-CROP Source1 value (`#Source1ListId`), e.g. "1" (Walk-In), "101" (TKM CAC).
+  icropSourceCode String?
   subSources SubSource[]
 }
 
@@ -108,6 +110,8 @@ model SubSource {
   createdAt DateTime @default(now())
   sourceId  String
   source    Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// Matching i-CROP Source2 value (`#Source2ListId`) scoped to the parent Source's i-CROP code.
+  icropSubSourceCode String?
 
   @@unique([sourceId, name])
   @@index([sourceId, isActive])
