@@ -30,6 +30,7 @@ export function BranchesProvider({ children, ...team }: TeamOptions & { children
 }
 
 const ROLE_VALUE: Record<string, Role> = {
+  "Sub Admin": "SUB_ADMIN",
   CAC: "CAC",
   "Sales Officer": "SALES_OFFICER",
   "Team Leader": "TEAM_LEADER",
