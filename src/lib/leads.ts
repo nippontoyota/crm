@@ -321,6 +321,7 @@ export async function createLeads(
 export function leadScope(user: { id: string; role: string }): Prisma.LeadWhereInput {
   switch (user.role) {
     case "ADMIN":
+    case "SUB_ADMIN":
       return {};
     case "CAC":
       return { cacId: user.id };

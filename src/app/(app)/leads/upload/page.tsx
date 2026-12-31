@@ -20,7 +20,7 @@ const MODE_LABEL: Record<string, string> = {
 };
 
 export default async function UploadLeadsPage({ searchParams }: { searchParams: Promise<{ tab?: string; queuePage?: string }> }) {
-  await requireRole("ADMIN");
+  await requireRole("ADMIN", "SUB_ADMIN");
   const params = await searchParams;
   const tab = params.tab === "upload" ? "upload" : "unassigned";
   const requestedPage = /^[1-9]\d{0,5}$/.test(params.queuePage ?? "") ? Number(params.queuePage) : 1;

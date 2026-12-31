@@ -7,14 +7,15 @@ import { PageHeader } from "@/components/page-header";
 import { AddLeadForm } from "./add-lead-form";
 
 export default async function NewLeadPage() {
-  const user = await requireRole("ADMIN", "CAC", "MARKETING_AGENT");
+  const user = await requireRole("ADMIN", "SUB_ADMIN", "CAC", "MARKETING_AGENT");
   const isMarketing = user.role === "MARKETING_AGENT";
+  const isAdminLike = user.role === "ADMIN" || user.role === "SUB_ADMIN";
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const [options, cacs, subSourceCounts, marketingCategories, marketingPlans] = await Promise.all([
     getQualifiedOptions(),
-    user.role === "ADMIN" ? getActiveCacs() : [],
-    user.role === "ADMIN" || user.role === "CAC" ? getLatestUploadSubSourceCounts() : Promise.resolve({}),
+    isAdminLike ? getActiveCacs() : [],
+    isAdminLike || user.role === "CAC" ? getLatestUploadSubSourceCounts() : Promise.resolve({}),
     isMarketing
       ? prisma.marketingCategory.findMany({
           where: { isActive: true },
@@ -35,7 +36,8 @@ export default async function NewLeadPage() {
     CAC: "Add a lead you have already spoken to. It is saved as Qualified and handed to the Sales Officer you choose.",
     MARKETING_AGENT: "The lead goes to the CAC team automatically.",
     ADMIN: "Add a single lead and choose who gets it.",
-  }[user.role as "CAC" | "MARKETING_AGENT" | "ADMIN"];
+    SUB_ADMIN: "Add a single lead and choose who gets it.",
+  }[user.role as "CAC" | "MARKETING_AGENT" | "ADMIN" | "SUB_ADMIN"];
 
   return (
     <div className="mx-auto max-w-3xl">

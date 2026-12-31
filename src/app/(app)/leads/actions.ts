@@ -232,7 +232,7 @@ export async function markLost(_: FormState, fd: FormData): Promise<FormState> {
 /* ---------- Add lead ---------- */
 
 export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await assertRole("ADMIN", "CAC", "MARKETING_AGENT", "SALES_OFFICER");
+  const user = await assertRole("ADMIN", "SUB_ADMIN", "CAC", "MARKETING_AGENT", "SALES_OFFICER");
   const contact = ContactSchema.safeParse(Object.fromEntries(fd));
   const errors: Record<string, string> = contact.success ? {} : fieldErrors(contact.error);
   const phone = normalizePhone(fd.get("phone"));
@@ -403,7 +403,7 @@ export async function assignSalesOfficer(leadId: number, salesOfficerId: string)
 /* ---------- Assignment (admin) ---------- */
 
 export async function assignLeads(ids: number[], to: string): Promise<{ ok: boolean; message: string }> {
-  const admin = await assertRole("ADMIN");
+  const admin = await assertRole("ADMIN", "SUB_ADMIN");
   const leadIds = z.array(z.number().int()).min(1).max(1000).parse(ids);
 
   let cacIds: string[];
@@ -702,7 +702,7 @@ async function parseUploadFile(fileValue: FormDataEntryValue | null, includeUnas
 }
 
 export async function previewUploadLeads(_: UploadPreviewResult | undefined, fd: FormData): Promise<UploadPreviewResult> {
-  await assertRole("ADMIN");
+  await assertRole("ADMIN", "SUB_ADMIN");
   const previewToken = String(fd.get("previewToken") ?? "");
   const includeUnassigned = String(fd.get("includeUnassigned") ?? "") === "true";
   const result = await parseUploadFile(fd.get("file"), includeUnassigned);
@@ -711,7 +711,7 @@ export async function previewUploadLeads(_: UploadPreviewResult | undefined, fd:
 }
 
 export async function uploadLeads(_: UploadResult | undefined, fd: FormData): Promise<UploadResult> {
-  const admin = await assertRole("ADMIN");
+  const admin = await assertRole("ADMIN", "SUB_ADMIN");
   const previewToken = String(fd.get("previewToken") ?? "");
   const includeUnassigned = String(fd.get("includeUnassigned") ?? "") === "true";
   const result = await parseUploadFile(fd.get("file"), includeUnassigned);

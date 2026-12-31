@@ -51,7 +51,7 @@ type Props = {
 
 /** Filterable, paginated list of leads, limited to what the user may see. */
 export async function LeadsView({ user, path, baseWhere, params, orderBy, showStatusFilter = true, tabs, followUpFilters, followUpPeriods, dateFilter, emptyTitle, emptyDescription, className = "mt-6" }: Props) {
-  const isAdmin = user.role === "ADMIN";
+  const isAdmin = user.role === "ADMIN" || user.role === "SUB_ADMIN";
   // Sales Officers (and their Team Leaders / Sales Managers) see the sales stage (Fresh / Follow-up / Lost / Booked / Retailed) and follow-up dates.
   const isSo = ["SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER"].includes(user.role);
   const isAgent = user.role === "MARKETING_AGENT";

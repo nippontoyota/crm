@@ -83,7 +83,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   let stats: Stat[] = [];
   let quick: { href: string; label: string; icon: LucideIcon }[] = [];
 
-  if (user.role === "ADMIN") {
+  if (user.role === "ADMIN" || user.role === "SUB_ADMIN") {
     const [due, overdue, pending, qualifiedMonth, lostMonth, unassigned] = await Promise.all([
       count({ ...open, nextFollowUpAt: { gte: startOfTodayIST(), lt: startOfTomorrowIST() } }),
       count({ ...open, nextFollowUpAt: { lt: startOfTodayIST() } }),

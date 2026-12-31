@@ -38,6 +38,18 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
           ],
         },
       ];
+    case "SUB_ADMIN":
+      return [
+        {
+          items: [
+            dashboard,
+            { href: "/leads", label: "All Leads", icon: List, exact: true },
+            { href: "/leads/follow-ups", label: "Follow-ups", icon: CalendarClock, badge: counts.due, badgeTone: counts.overdue ? "red" : "brand" },
+            { href: "/leads/upload", label: "Leads Assign", icon: Upload },
+            { href: "/leads/new", label: "Add Lead", icon: Plus },
+          ],
+        },
+      ];
     case "CAC":
       return [
         {

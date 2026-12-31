@@ -64,19 +64,20 @@ export default async function LeadDetailPage({
 
   const canCloseFlag = user.role === "SALES_MANAGER";
   const showFlags = canCloseFlag || user.role === "CAC";
+  const isAdminLike = user.role === "ADMIN" || user.role === "SUB_ADMIN";
   const [lead, options, cacs] = await Promise.all([
     getLeadDetail(id, user),
-    user.role === "CAC" || user.role === "ADMIN" ? getQualifiedOptions() : null,
-    user.role === "ADMIN" ? getActiveCacs() : [],
+    user.role === "CAC" || isAdminLike ? getQualifiedOptions() : null,
+    isAdminLike ? getActiveCacs() : [],
   ]);
   if (!lead) notFound();
 
   const latestJob = lead.icropLogs[0];
-  const canAct = user.role === "ADMIN" || (user.role === "CAC" && lead.cacId === user.id);
+  const canAct = isAdminLike || (user.role === "CAC" && lead.cacId === user.id);
   const isSo = user.role === "SALES_OFFICER";
   // Sales Officers and the people they report to see the lead through the sales stage.
   const salesView = isSo || user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER";
-  const canActSo = !!lead.salesOfficerId && (user.role === "ADMIN" || (isSo && lead.salesOfficerId === user.id));
+  const canActSo = !!lead.salesOfficerId && (isAdminLike || (isSo && lead.salesOfficerId === user.id));
   const soStatus = lead.soStatus ?? (lead.salesOfficerId ? "FRESH" : null);
   const bookingCatalog = canActSo ? await prisma.carModel.findMany({
     where: { isActive: true },
@@ -345,7 +346,7 @@ export default async function LeadDetailPage({
               )}
             </dl>
             {lead.enquiryNote && <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"><span className="text-slate-500">Enquiry note:</span> {lead.enquiryNote}</p>}
-            {user.role === "ADMIN" && (
+            {isAdminLike && (
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="text-slate-500">Change CAC</span>
                 <AssignControl leadIds={[lead.id]} cacs={cacs} compact />

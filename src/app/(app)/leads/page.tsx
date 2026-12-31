@@ -21,12 +21,14 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
   }
 
   const tlMTD = user.role === "TEAM_LEADER" && params.view === "tl-mtd";
-  const overview = user.role === "ADMIN" ? await getAdminLeadOverview() : null;
+  const isAdminLike = user.role === "ADMIN" || user.role === "SUB_ADMIN";
+  const overview = isAdminLike ? await getAdminLeadOverview() : null;
   const titles: Partial<Record<typeof user.role, string>> = {
-    ADMIN: "All Leads", MARKETING_AGENT: "My Leads", TEAM_LEADER: "Team Leads", SALES_MANAGER: "Branch Leads", USED_CARS: "Used Car Leads",
+    ADMIN: "All Leads", SUB_ADMIN: "All Leads", MARKETING_AGENT: "My Leads", TEAM_LEADER: "Team Leads", SALES_MANAGER: "Branch Leads", USED_CARS: "Used Car Leads",
   };
   const descriptions: Partial<Record<typeof user.role, string>> = {
     ADMIN: "Browse and review every lead in the system.",
+    SUB_ADMIN: "Browse and review every lead in the system.",
     MARKETING_AGENT: "Leads you have added. They are shared with the CAC team automatically.",
     TEAM_LEADER: "Overdue follow-ups first, then leads awaiting a Sales Officer (oldest first), then the newest assigned leads.",
     SALES_MANAGER: "Every lead of your branch.",

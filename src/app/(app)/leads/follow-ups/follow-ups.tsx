@@ -6,15 +6,16 @@ export function FollowUps({ user, params, embedded = false }: {
   params: LeadsSearchParams;
   embedded?: boolean;
 }) {
-  const tabs = user.role === "ADMIN" ? adminFollowUpTabs() : followUpTabs();
-  const periods = user.role === "ADMIN" ? adminFollowUpPeriods() : undefined;
+  const isAdminLike = user.role === "ADMIN" || user.role === "SUB_ADMIN";
+  const tabs = isAdminLike ? adminFollowUpTabs() : followUpTabs();
+  const periods = isAdminLike ? adminFollowUpPeriods() : undefined;
   const selected = tabs.find(tab => tab.value === params.due) ?? tabs[0];
   return (
     <LeadsView
       user={user}
       path={embedded ? "/dashboard" : "/leads/follow-ups"}
       className={embedded ? "" : "mt-6"}
-      baseWhere={user.role === "ADMIN" ? {
+      baseWhere={isAdminLike ? {
         OR: [
           { status: { in: ["PENDING", "QUALIFIED"] }, nextFollowUpAt: { not: null } },
           { status: "LOST" },

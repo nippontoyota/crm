@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 /** Sample Excel file showing the columns the lead upload understands. */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") return new Response("Not authorised", { status: 403 });
+  if (!user || (user.role !== "ADMIN" && user.role !== "SUB_ADMIN")) return new Response("Not authorised", { status: 403 });
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Leads");

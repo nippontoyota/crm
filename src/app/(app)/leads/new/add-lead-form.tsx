@@ -139,7 +139,7 @@ export function AddLeadForm({
             <textarea id="enquiryNote" name="enquiryNote" rows={3} className="input" placeholder="What the customer asked about" />
           </Field>
         )}
-        {role === "ADMIN" && (
+        {(role === "ADMIN" || role === "SUB_ADMIN") && (
           <Field label="Assign to" name="assignTo">
             <select id="assignTo" name="assignTo" defaultValue="round_robin" className="input sm:w-1/2">
               <option value="round_robin">Round robin (next CAC in turn)</option>
