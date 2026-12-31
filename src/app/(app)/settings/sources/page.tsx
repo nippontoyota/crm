@@ -2,7 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { PageHeader, EmptyState } from "@/components/page-header";
 import { ICROP_SOURCE_LABEL, ICROP_SUB_SOURCE_LABEL } from "@/lib/icrop-sources";
-import { SourceButton, SourceToggle, SubSourceChip, SubSourceEditButton, SyncIcropSourcesButton } from "./sources-client";
+import { SourceButton, SourceToggle, SubSourceChip, SubSourceEditButton, AddSubSourcesButton, SyncIcropSourcesButton } from "./sources-client";
 
 export default async function SourcesPage() {
   await requireRole("ADMIN");
@@ -65,7 +65,14 @@ export default async function SourcesPage() {
               ))}
               {!s.subSources.length && <span className="text-xs text-slate-400">No sub-sources configured</span>}
             </div>
-
+            <div className="mt-3">
+              <AddSubSourcesButton
+                sourceId={s.id}
+                sourceName={s.name}
+                parentIcropSourceCode={s.icropSourceCode}
+                existingIcropCodes={s.subSources.map((sub) => sub.icropSubSourceCode).filter((v): v is string => !!v)}
+              />
+            </div>
           </div>
           );
         })}
