@@ -7,6 +7,24 @@ import { Drawer, DrawerFooter, Field, FormError, Toast, submitKeepingValues, typ
 import { ICROP_SOURCES } from "@/lib/icrop-sources";
 import { addSubSources, saveSource, saveSubSource, setSourceActive, setSubSourceActive, syncIcropSources } from "../actions";
 
+function SelectAllToggle({ name }: { name: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        const form = (e.currentTarget as HTMLButtonElement).form;
+        if (!form) return;
+        const boxes = form.querySelectorAll<HTMLInputElement>(`input[type="checkbox"][name="${name}"]`);
+        const allChecked = [...boxes].every((b) => b.checked);
+        boxes.forEach((b) => { b.checked = !allChecked; });
+      }}
+      className="rounded-md px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
+    >
+      Select all / none
+    </button>
+  );
+}
+
 function useToast() {
   const [toast, setToast] = useState<string | null>(null);
   return { setToast, node: toast && <Toast message={toast} onDone={() => setToast(null)} /> };
@@ -275,19 +293,28 @@ function SubSourcesForm({
         <input type="hidden" name="sourceId" value={sourceId} />
         {mapped ? (
           <Field
-            label="Sub-source"
-            name="icropSubSourceCode"
+            label="Sub-sources"
+            name="icropSubSourceCodes"
             error={state?.fieldErrors?.names}
-            hint="Pick the i-CROP sub-source for this source (Source → Sub-source is 1-to-1 per selection). The list is based on the parent's i-CROP Mode/Source."
+            hint="Tick every i-CROP sub-source you want to add under this source. Only sub-sources from this source's i-CROP Mode/Source are shown; already-added ones are hidden."
             required
           >
             {options.length > 0 ? (
-              <select id="icropSubSourceCode" name="icropSubSourceCode" className="input" defaultValue="">
-                <option value="" disabled>Select a sub-source…</option>
-                {options.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label} ({o.value})</option>
-                ))}
-              </select>
+              <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2">
+                <div className="flex items-center justify-between px-2 pb-2 text-xs text-slate-500">
+                  <span>{options.length} available</span>
+                  <SelectAllToggle name="icropSubSourceCodes" />
+                </div>
+                <div className="grid gap-1 sm:grid-cols-2">
+                  {options.map((o) => (
+                    <label key={o.value} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-50">
+                      <input type="checkbox" name="icropSubSourceCodes" value={o.value} className="size-4 accent-brand-600" />
+                      <span className="flex-1">{o.label}</span>
+                      <span className="text-[11px] text-slate-400">{o.value}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             ) : (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
                 All i-CROP sub-sources for this source are already added.
@@ -306,7 +333,7 @@ function SubSourcesForm({
           </Field>
         )}
       </div>
-      <DrawerFooter onCancel={() => onDone()} pending={pending || (mapped && options.length === 0)} submitLabel="Add sub-source" />
+      <DrawerFooter onCancel={() => onDone()} pending={pending || (mapped && options.length === 0)} submitLabel="Add sub-sources" />
     </form>
   );
 }
