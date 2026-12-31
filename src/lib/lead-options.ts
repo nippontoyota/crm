@@ -58,13 +58,10 @@ export const LEGACY_TELE_IN_SUB_SOURCES: Record<string, (typeof TELE_IN_SUB_SOUR
 
 /** User-facing source label shared by lead tables and dashboard reports. */
 export function leadSourceLabel(source: string, leadSubSource?: string | null, additionalSources: string[] = []): string {
-  const token = source.trim().toLocaleUpperCase("en-US");
-  const normalizedSubSource = leadSubSource
-    ? TELE_IN_SUB_SOURCES.find(value => value.toLocaleUpperCase("en-US") === leadSubSource.trim().toLocaleUpperCase("en-US"))
-    : undefined;
-  const directSubSource = TELE_IN_SUB_SOURCES.find(value => value.toLocaleUpperCase("en-US") === token);
-  const subSource = normalizedSubSource ?? directSubSource ?? LEGACY_TELE_IN_SUB_SOURCES[source.trim().toLocaleLowerCase("en-US")];
-  const primary = subSource ? `Tele-in · ${subSource}` : source;
+  const sub = leadSubSource?.trim();
+  // Trust the stored source as-is (Admin manages the catalog in Settings → Sources).
+  // When a sub-source is present, append it; otherwise show the source alone.
+  const primary = sub ? `${source} · ${sub}` : source;
   const extra = [...new Set(additionalSources.map(value => value.trim()).filter(Boolean))]
     .filter(value => value.toLocaleUpperCase("en-US") !== primary.toLocaleUpperCase("en-US"));
   return [primary, ...extra].join(" · ");
