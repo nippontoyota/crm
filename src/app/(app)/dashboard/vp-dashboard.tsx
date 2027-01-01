@@ -5,10 +5,10 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { DrillProvider, LeadCount, type DrillLead } from "./lead-drill";
 
-type Etbr = { e: number[]; u: number[]; t: number[]; b: number[]; r: number[] };
+type Etbr = { l: number[]; e: number[]; u: number[]; t: number[]; b: number[]; r: number[] };
 type Row = Etbr & { key: string; label: string; sub?: string };
-const zero = (): Etbr => ({ e: [], u: [], t: [], b: [], r: [] });
-const merge = (a: Etbr, b: Etbr): Etbr => ({ e: [...a.e, ...b.e], u: [...a.u, ...b.u], t: [...a.t, ...b.t], b: [...a.b, ...b.b], r: [...a.r, ...b.r] });
+const zero = (): Etbr => ({ l: [], e: [], u: [], t: [], b: [], r: [] });
+const merge = (a: Etbr, b: Etbr): Etbr => ({ l: [...a.l, ...b.l], e: [...a.e, ...b.e], u: [...a.u, ...b.u], t: [...a.t, ...b.t], b: [...a.b, ...b.b], r: [...a.r, ...b.r] });
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
 /** VP Sales home: same shape as the Sales Manager view, but rolled up branch-wise and cluster-wise across every branch. */
@@ -22,11 +22,13 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
       },
     }),
     prisma.lead.findMany({
-      where: { salesOfficerId: { not: null }, branchId: { not: null } },
+      // Every lead in the system (qualified + unqualified). "L" in LETBR counts them all;
+      // "E" onwards is only meaningful once a Sales Officer has it.
+      where: { branchId: { not: null } },
       orderBy: { id: "desc" },
       select: {
         id: true, name: true, phone: true, branchId: true,
-        source: true, leadSubSource: true,
+        source: true, leadSubSource: true, status: true,
         salesOfficer: { select: { name: true } },
         salesOfficerId: true, soStatus: true, soReason: true, soDetail: true,
         testDriveDone: true, bookedAt: true, retailedAt: true, model: { select: { name: true } },
@@ -43,8 +45,9 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
   ]);
 
   /* ---------- KPI cards ---------- */
+  const assigned = leads.filter((l) => l.salesOfficerId);
   const stage = { untouched: 0, followUp: 0, lost: 0, booked: 0, retailed: 0 };
-  for (const l of leads) {
+  for (const l of assigned) {
     const s = l.soStatus ?? "FRESH";
     if (s === "FRESH") stage.untouched++;
     else if (s === "FOLLOW_UP") stage.followUp++;
@@ -53,7 +56,8 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
     else stage.retailed++;
   }
   const cards: { label: string; value: number; icon: LucideIcon; href: string; tone?: string }[] = [
-    { label: "Assigned (all branches)", value: leads.length, icon: List, href: "/leads" },
+    { label: "All leads (all branches)", value: leads.length, icon: List, href: "/leads" },
+    { label: "Assigned to SO", value: assigned.length, icon: List, href: "/leads?status=QUALIFIED" },
     { label: "Untouched", value: stage.untouched, icon: CircleDashed, href: "/leads?status=FRESH", tone: stage.untouched ? "text-amber-600" : undefined },
     { label: "Under follow-up", value: stage.followUp, icon: CalendarClock, href: "/leads?status=FOLLOW_UP" },
     { label: "Lost", value: stage.lost, icon: XCircle, href: "/leads?status=LOST" },
@@ -65,21 +69,28 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
   const drill: Record<number, DrillLead> = Object.fromEntries(
     leads.map((l) => {
       const s = l.soStatus ?? "FRESH";
+      const unassigned = !l.salesOfficerId;
       return [l.id, {
-        id: l.id, no: leadNo(l.id), name: l.name, phone: l.phone, stage: SO_STATUS_LABELS[s], stageBadge: SO_STATUS_BADGE[s],
+        id: l.id, no: leadNo(l.id), name: l.name, phone: l.phone,
+        stage: unassigned ? "Unassigned" : SO_STATUS_LABELS[s],
+        stageBadge: unassigned ? "bg-slate-100 text-slate-700 ring-slate-200" : SO_STATUS_BADGE[s],
         salesOfficer: l.salesOfficer?.name ?? "—", model: l.model?.name ?? null, testDrive: l.testDriveDone,
       }];
     }),
   );
 
-  /* ---------- Branch-wise ETBR ---------- */
+  /* ---------- LETBR aggregation ---------- */
+  // L: every lead. E onwards: only leads the Sales Officer has in hand.
   const add = (map: Map<string, Etbr>, key: string, l: (typeof leads)[number]) => {
     const c = map.get(key) ?? zero();
-    c.e.push(l.id);
-    if ((l.soStatus ?? "FRESH") === "FRESH") c.u.push(l.id);
-    if (l.testDriveDone) c.t.push(l.id);
-    if (l.bookedAt || l.retailedAt) c.b.push(l.id);
-    if (l.retailedAt) c.r.push(l.id);
+    c.l.push(l.id);
+    if (l.salesOfficerId) {
+      c.e.push(l.id);
+      if ((l.soStatus ?? "FRESH") === "FRESH") c.u.push(l.id);
+      if (l.testDriveDone) c.t.push(l.id);
+      if (l.bookedAt || l.retailedAt) c.b.push(l.id);
+      if (l.retailedAt) c.r.push(l.id);
+    }
     map.set(key, c);
   };
   const byBranch = new Map<string, Etbr>();
@@ -129,7 +140,7 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
   }
   const sourceRows: Row[] = [];
   const sortedSources = [...new Set([...bySource.keys()].filter(k => !k.includes(" · ")))]
-    .sort((a, b) => (bySource.get(b)!.e.length - bySource.get(a)!.e.length) || a.localeCompare(b));
+    .sort((a, b) => (bySource.get(b)!.l.length - bySource.get(a)!.l.length) || a.localeCompare(b));
   for (const src of sortedSources) {
     const subs = [...(subsByParent.get(src) ?? [])].sort();
     sourceRows.push({
@@ -157,7 +168,7 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
         {" · "}{clusterNames.size} {clusterNames.size === 1 ? "cluster" : "clusters"}
       </p>
 
-      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7">
         {cards.map((c) => {
           const Icon = c.icon;
           return (
@@ -258,6 +269,7 @@ function EmptyRow({ cols, text }: { cols: number; text: string }) {
 }
 
 const COLUMNS = [
+  { k: "l", label: "Lead" },
   { k: "e", label: "Enquiry" },
   { k: "u", label: "Untouched" },
   { k: "t", label: "Test drive" },
