@@ -5,10 +5,10 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { SO_STATUS_BADGE, SO_STATUS_LABELS, leadNo } from "@/lib/lead-options";
 import { DrillProvider, LeadCount, type DrillLead } from "./lead-drill";
 
-type Etbr = { e: number[]; t: number[]; b: number[]; r: number[] };
+type Etbr = { e: number[]; u: number[]; t: number[]; b: number[]; r: number[] };
 type Row = Etbr & { key: string; label: string; sub?: string };
-const zero = (): Etbr => ({ e: [], t: [], b: [], r: [] });
-const merge = (a: Etbr, b: Etbr): Etbr => ({ e: [...a.e, ...b.e], t: [...a.t, ...b.t], b: [...a.b, ...b.b], r: [...a.r, ...b.r] });
+const zero = (): Etbr => ({ e: [], u: [], t: [], b: [], r: [] });
+const merge = (a: Etbr, b: Etbr): Etbr => ({ e: [...a.e, ...b.e], u: [...a.u, ...b.u], t: [...a.t, ...b.t], b: [...a.b, ...b.b], r: [...a.r, ...b.r] });
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
 /** VP Sales home: same shape as the Sales Manager view, but rolled up branch-wise and cluster-wise across every branch. */
@@ -67,6 +67,7 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
   const add = (map: Map<string, Etbr>, key: string, l: (typeof leads)[number]) => {
     const c = map.get(key) ?? zero();
     c.e.push(l.id);
+    if ((l.soStatus ?? "FRESH") === "FRESH") c.u.push(l.id);
     if (l.testDriveDone) c.t.push(l.id);
     if (l.bookedAt || l.retailedAt) c.b.push(l.id);
     if (l.retailedAt) c.r.push(l.id);
@@ -154,6 +155,7 @@ function EmptyRow({ cols, text }: { cols: number; text: string }) {
 
 const COLUMNS = [
   { k: "e", label: "Enquiry" },
+  { k: "u", label: "Untouched" },
   { k: "t", label: "Test drive" },
   { k: "b", label: "Booking" },
   { k: "r", label: "Retail" },
