@@ -13,7 +13,7 @@ const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "�
 
 /** VP Sales home: same shape as the Sales Manager view, but rolled up branch-wise and cluster-wise across every branch. */
 export async function VpDashboard({ user }: { user: { id: string; name: string; role: "VP_SALES" } }) {
-  const [branches, leads] = await Promise.all([
+  const [branches, leads, pendingAssign] = await Promise.all([
     prisma.branch.findMany({
       orderBy: { name: "asc" },
       select: {
@@ -29,6 +29,14 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
         salesOfficer: { select: { name: true } },
         salesOfficerId: true, soStatus: true, soReason: true, soDetail: true,
         testDriveDone: true, bookedAt: true, retailedAt: true, model: { select: { name: true } },
+      },
+    }),
+    // Leads CAC has qualified to a Team Leader, still awaiting a Sales Officer pick.
+    prisma.lead.findMany({
+      where: { teamLeaderId: { not: null }, salesOfficerId: null, branchId: { not: null } },
+      select: {
+        id: true, branchId: true,
+        teamLeader: { select: { id: true, name: true } },
       },
     }),
   ]);
@@ -130,7 +138,66 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
 
       <EtbrTable title="Cluster wise ETBR" firstColumn="Cluster" subColumn="Branches" rows={clusterRows} empty="No clusters yet." />
       <EtbrTable title="Branch wise ETBR" firstColumn="Branch" subColumn="Cluster" rows={branchRows} empty="No branches yet." />
+      <PendingAssignTable branches={branches} pending={pendingAssign} />
     </DrillProvider>
+  );
+}
+
+function PendingAssignTable({ branches, pending }: {
+  branches: { id: string; name: string; cluster: { id: string; name: string } | null }[];
+  pending: { id: number; branchId: string | null; teamLeader: { id: string; name: string } | null }[];
+}) {
+  const byBranch = new Map<string, { total: number; byTl: Map<string, number> }>();
+  for (const p of pending) {
+    if (!p.branchId) continue;
+    const row = byBranch.get(p.branchId) ?? { total: 0, byTl: new Map() };
+    row.total++;
+    const tlName = p.teamLeader?.name ?? "No Team Leader";
+    row.byTl.set(tlName, (row.byTl.get(tlName) ?? 0) + 1);
+    byBranch.set(p.branchId, row);
+  }
+  const rows = branches
+    .map((b) => ({ branch: b, data: byBranch.get(b.id) }))
+    .filter((r) => r.data && r.data.total > 0);
+  const total = pending.length;
+  return (
+    <div className="card mt-6 overflow-x-auto">
+      <Heading title="Pending to assign (TL → SO)" note={`${total} ${total === 1 ? "lead" : "leads"} handed to a Team Leader, still awaiting a Sales Officer`} />
+      <table className="w-full whitespace-nowrap text-sm">
+        <thead className={THEAD}>
+          <tr>
+            <th className="px-4 py-3">Branch</th>
+            <th className="px-4 py-3">Cluster</th>
+            <th className="px-4 py-3">Team Leaders</th>
+            <th className="px-4 py-3 text-right">Pending</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map(({ branch, data }) => {
+            const tls = [...data!.byTl.entries()]
+              .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+              .map(([name, n]) => `${name} (${n})`).join(", ");
+            return (
+              <tr key={branch.id}>
+                <td className="px-4 py-3 font-medium text-slate-900">{branch.name}</td>
+                <td className="px-4 py-3 text-slate-600">{branch.cluster?.name ?? "No cluster"}</td>
+                <td className="px-4 py-3 text-slate-600">{tls}</td>
+                <td className="px-4 py-3 text-right text-amber-700 font-semibold">{data!.total}</td>
+              </tr>
+            );
+          })}
+          {rows.length === 0 && <EmptyRow cols={4} text="Nothing pending — every Team Leader has assigned their leads." />}
+        </tbody>
+        {rows.length > 0 && (
+          <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold">
+            <tr>
+              <td className="px-4 py-3" colSpan={3}>Total</td>
+              <td className="px-4 py-3 text-right">{total}</td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
   );
 }
 
