@@ -87,6 +87,8 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
       if (role === "SALES_MANAGER") items.push({ href: "/flags", label: "Flags", icon: Flag });
       return [{ items }];
     }
+    case "VP_SALES":
+      return [{ items: [dashboard, { href: "/leads", label: "All Leads", icon: List, exact: true }] }];
   }
 }
 

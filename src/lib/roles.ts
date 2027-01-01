@@ -9,11 +9,12 @@ export const ROLE_LABELS: Record<Role, string> = {
   MARKETING_BRANCH_HEAD: "Marketing Branch Head",
   TEAM_LEADER: "Team Leader",
   SALES_MANAGER: "Sales Manager",
+  VP_SALES: "VP Sales",
   USED_CARS: "Used Cars",
 };
 
 /** Roles an admin is allowed to create from the Users screen. */
-export const CREATABLE_ROLES = ["SUB_ADMIN", "CAC", "SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER", "MARKETING_AGENT", "MARKETING_BRANCH_HEAD", "USED_CARS"] as const;
+export const CREATABLE_ROLES = ["SUB_ADMIN", "CAC", "SALES_OFFICER", "TEAM_LEADER", "SALES_MANAGER", "VP_SALES", "MARKETING_AGENT", "MARKETING_BRANCH_HEAD", "USED_CARS"] as const;
 
 export const ROLE_BADGE: Record<Role, string> = {
   ADMIN: "bg-brand-50 text-brand-700 ring-brand-200",
@@ -24,6 +25,7 @@ export const ROLE_BADGE: Record<Role, string> = {
   MARKETING_BRANCH_HEAD: "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200",
   TEAM_LEADER: "bg-amber-50 text-amber-700 ring-amber-200",
   SALES_MANAGER: "bg-slate-100 text-slate-700 ring-slate-300",
+  VP_SALES: "bg-indigo-50 text-indigo-700 ring-indigo-200",
   USED_CARS: "bg-orange-50 text-orange-700 ring-orange-200",
 };
 

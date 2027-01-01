@@ -13,6 +13,7 @@ import type { LeadsSearchParams } from "../leads/leads-view";
 import { CacDashboard } from "./cac-dashboard";
 import { SoDashboard } from "./so-dashboard";
 import { TeamDashboard } from "./team-dashboard";
+import { VpDashboard } from "./vp-dashboard";
 
 type Stat = { label: string; value: number; icon: LucideIcon; href?: string; tone?: string };
 
@@ -21,6 +22,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (user.role === "CAC") return <CacDashboard user={user} params={await searchParams} />;
   if (user.role === "SALES_OFFICER") return <SoDashboard user={user} params={await searchParams} />;
   if (user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER") return <TeamDashboard user={{ ...user, role: user.role }} />;
+  if (user.role === "VP_SALES") return <VpDashboard user={{ ...user, role: user.role }} />;
   if (user.role === "USED_CARS") {
     const scope = leadScope(user);
     const count = (where: Prisma.LeadWhereInput) => countLeads({ AND: [scope, where] });
