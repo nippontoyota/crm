@@ -81,8 +81,23 @@ model User {
   createdLeads      Lead[]             @relation("CreatedLeads")
   leadActivities    LeadActivity[]
   leadNotifications LeadNotification[] @relation("NotificationRecipient")
+  pushSubscriptions PushSubscription[]
   uploads           LeadUpload[]
   soContacts        Contact[]          @relation("SoContacts")
+}
+
+/// A browser/device subscribed to Web Push for a user. A user can have several (phone, laptop).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 /// A group of branches.

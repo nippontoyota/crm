@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/dates";
 import { leadNo, leadSourceLabel } from "@/lib/lead-options";
 import { markLeadNotification } from "../dashboard/actions";
+import { PushEnable } from "@/components/push-enable";
 
 const notificationSelect = {
   id: true,
@@ -36,6 +37,7 @@ export default async function NotificationsPage() {
           <p className="text-sm text-slate-500">New leads assigned to you and repeat enquiries</p>
         </div>
       </div>
+      <PushEnable />
       <NotificationList rows={rows} />
     </div>
   );
