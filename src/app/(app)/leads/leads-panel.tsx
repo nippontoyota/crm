@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import Form from "next/form";
 import { Search } from "lucide-react";
-import { LEAD_SOURCES, LEAD_CATEGORIES, LEGACY_TELE_IN_SUB_SOURCES, TELE_IN_SUB_SOURCES } from "@/lib/lead-options";
+import { LEAD_CATEGORIES } from "@/lib/lead-options";
 import { PAGE_SIZE, listUrl } from "@/lib/lead-list";
 import type { DateRange } from "@/lib/dates";
 import type { LeadsSearchParams } from "./leads-view";
@@ -19,10 +19,11 @@ type Props = {
   visibleTabs?: { label: string; value: string; count: number }[];
   followUpPeriods?: { label: string; value: string }[];
   showTestDriveFilter?: boolean;
+  dbSources?: { name: string; subSources: string[] }[];
 };
 
 export function LeadsPanel({ path, params, rows, total, page, statusLabels, showStatusFilter, range,
-  dateLabel, isAdmin = false, isAgent = false, cacs = [], emptyTitle, emptyDescription, className = "", visibleTabs, cacCounts, followUpPeriods, showTestDriveFilter = false }: Props) {
+  dateLabel, isAdmin = false, isAgent = false, cacs = [], emptyTitle, emptyDescription, className = "", visibleTabs, cacCounts, followUpPeriods, showTestDriveFilter = false, dbSources = [] }: Props) {
   const router = useRouter();
   const local = useLocalFilters();
   const qs = (patch: Record<string, string | undefined>) => listUrl(path, params, patch);
@@ -122,16 +123,18 @@ export function LeadsPanel({ path, params, rows, total, page, statusLabels, show
           <>
             <select name="source" defaultValue={params.source ?? ""} className="input w-auto">
               <option value="">All sources</option>
-              <optgroup label="Lead source">
-                <option value="Tele-in">Tele-in</option>
-                <option value="CAC TeleOut">CAC TeleOut</option>
-              </optgroup>
-              <optgroup label="Tele-in sub-source">
-                {TELE_IN_SUB_SOURCES.map(source => <option key={source} value={`subsource:${source}`}>{source}</option>)}
-              </optgroup>
-              <optgroup label="Other sources">
-                {LEAD_SOURCES.filter(source => !["Tele-in", "CAC TeleOut"].includes(source) && !LEGACY_TELE_IN_SUB_SOURCES[source.toLocaleLowerCase("en-US")]).map(source => <option key={source} value={source}>{source}</option>)}
-              </optgroup>
+              {dbSources.map(src => (
+                src.subSources.length > 0 ? (
+                  <optgroup key={src.name} label={src.name}>
+                    <option value={src.name}>{src.name} (all)</option>
+                    {src.subSources.map(sub => (
+                      <option key={`${src.name}:${sub}`} value={`subsource:${sub}`}>{sub}</option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  <option key={src.name} value={src.name}>{src.name}</option>
+                )
+              ))}
             </select>
             <select name="category" defaultValue={params.category ?? ""} className="input w-auto">
               <option value="">Hot / Warm / Cold</option>

@@ -175,13 +175,19 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
     return first.concat(rest);
   }
 
-  const [total, leads, cacs, visibleTabs, followCounts] = await Promise.all([
+  const [total, leads, cacs, visibleTabs, followCounts, dbSources] = await Promise.all([
     counts ? counts.then(values => values.reduce((sum, count) => sum + count, 0)) :
     tabCounts && selected >= 0 ? tabCounts[selected].then(tab => tab.count) : count(where),
     fetchPage(),
     isAdmin ? getActiveCacs() : Promise.resolve([]),
     tabCounts ? Promise.all(tabCounts) : tabs,
     totals && Promise.all([totals.qualified, totals.pending, totals.overdue, totals.upcoming]),
+    // Sources configured by Admin under Settings → Sources. Drives the "All sources" filter.
+    prisma.source.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, subSources: { where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true } } },
+    }),
   ]);
 
   const today = todayStart.getTime();
@@ -228,6 +234,7 @@ export async function LeadsView({ user, path, baseWhere, params, orderBy, showSt
       {...{ path, rows, total, page, statusLabels, showStatusFilter, range,
       dateLabel: freshSales ? "Assigned on" : dateFilter?.label, isAdmin, isAgent, cacs, emptyTitle, emptyDescription, className, visibleTabs,
       showTestDriveFilter: isSo && path === "/leads" && params.view !== "fresh",
-      followUpPeriods: followUpPeriods?.map(({ value, label }) => ({ value, label })) }} />
+      followUpPeriods: followUpPeriods?.map(({ value, label }) => ({ value, label })),
+      dbSources: dbSources.map(s => ({ name: s.name, subSources: s.subSources.map(ss => ss.name) })) }} />
   );
 }
