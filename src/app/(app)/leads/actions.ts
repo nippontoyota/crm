@@ -11,6 +11,7 @@ import { fromDateInput } from "@/lib/dates";
 import { COLLECT_QUALIFIED_ADDRESS, LEAD_SOURCES, LEGACY_TELE_IN_SUB_SOURCES, MANUAL_LEAD_SOURCES, SO_LEAD_SOURCES, TELE_IN_SUB_SOURCES, leadNo, leadSourceLabel } from "@/lib/lead-options";
 import { ContactSchema, LostSchema, PendingSchema, QualifiedSchema, UsedCarSchema } from "@/lib/lead-schemas";
 import { createLeads, getAssignedCacIds, isValidPhone, nextCacsRoundRobin, normalizePhone, sourceAssignmentKey, type Assignment, type NewLeadInput } from "@/lib/leads";
+import { notifyTlAssignment } from "@/lib/notifications";
 import { fieldErrors, optionalString } from "@/lib/validation";
 import type { FormState } from "@/components/ui";
 
@@ -131,6 +132,7 @@ export async function markQualified(_: FormState, fd: FormData): Promise<FormSta
       data: { leadId, userId: user.id, type: "QUALIFIED", createdAt: now, reason: changedTL ? TL_ASSIGNED : null, detail: `Team Leader: ${q.tlName}`, remarks: q.remarks, nextFollowUpAt: q.nextFollowUpAt },
     }),
   ]);
+  if (changedTL) await notifyTlAssignment(prisma, leadId, q.data.teamLeaderId);
   revalidateLeads(leadId);
   return { ok: true, message: `${leadNo(leadId)} marked Qualified` };
 }
@@ -403,6 +405,8 @@ export async function assignSalesOfficer(leadId: number, salesOfficerId: string)
       },
     }),
     prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "ASSIGNED", detail: `Sales Officer: ${so.name}`, reason: so.id } }),
+    // TL has acted — clear the "assign me a Sales Officer" bell for this lead.
+    prisma.leadNotification.deleteMany({ where: { leadId, type: "TL_ASSIGNMENT" } }),
   ]);
   revalidateLeads(leadId);
   return { ok: true, message: `${leadNo(leadId)} handed to ${so.name}` };

@@ -2,6 +2,7 @@ import "server-only";
 import type { LeadStatus, Prisma } from "@prisma/client";
 import { evaluateDuplicateEnquiry, type DuplicateActor, type DuplicateNotification, type MatchedLeadForPolicy } from "./duplicate-policy";
 import { leadSourceLabel, LEGACY_TELE_IN_SUB_SOURCES, TELE_IN_SUB_SOURCES } from "./lead-options";
+import { notifyTlAssignment } from "./notifications";
 import { prisma } from "./db";
 
 /** Keeps digits only and strips an Indian country code / leading 0, so the same number always matches. */
@@ -312,6 +313,8 @@ export async function createLeads(
         });
       }
       await emitNotifications(tx, decision.notifications, lead.id);
+      // Ring the bell for the Team Leader when a lead lands on them still needing an SO pick.
+      if (teamLeaderId && !salesOfficerId) await notifyTlAssignment(tx, lead.id, teamLeaderId);
     }
   }, { maxWait: 10_000, timeout: 120_000 });
   return { ids, rejected };

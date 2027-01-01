@@ -9,6 +9,7 @@ import { markLeadNotification } from "../dashboard/actions";
 
 const notificationSelect = {
   id: true,
+  type: true,
   createdAt: true,
   message: true,
   enquiryDetail: true,
@@ -32,7 +33,7 @@ export default async function NotificationsPage() {
         <span className="grid h-10 w-10 place-items-center rounded-lg bg-brand-50 text-brand-700"><Bell size={19} /></span>
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Notifications</h1>
-          <p className="text-sm text-slate-500">Repeat enquiries for leads assigned to you</p>
+          <p className="text-sm text-slate-500">New leads assigned to you and repeat enquiries</p>
         </div>
       </div>
       <NotificationList rows={rows} />
@@ -44,29 +45,40 @@ function NotificationList({ rows }: { rows: NotificationItem[] }) {
   if (!rows.length) return <div className="card px-4 py-10 text-center text-sm text-slate-500">No notifications.</div>;
   return (
     <section aria-label="Lead notifications" className="space-y-3">
-      {rows.map(notification => (
-        <article key={notification.id} className="card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-slate-900">{notification.message || "A customer has made another enquiry"}</p>
-              <p className="mt-1 text-xs text-slate-500">{formatDateTime(notification.createdAt)}</p>
+      {rows.map(notification => {
+        const isAssignment = notification.type === "TL_ASSIGNMENT" && notification.lead;
+        return (
+          <article key={notification.id} className="card p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-slate-900">
+                  {isAssignment ? "New lead assigned — pick a Sales Officer" : notification.message || "A customer has made another enquiry"}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">{formatDateTime(notification.createdAt)}</p>
+              </div>
+              <form action={markLeadNotification.bind(null, notification.id)}>
+                <button type="submit" className="btn-secondary">Mark</button>
+              </form>
             </div>
-            <form action={markLeadNotification.bind(null, notification.id)}>
-              <button type="submit" className="btn-secondary">Mark</button>
-            </form>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <LeadDetails title="Existing lead" lead={notification.matchedLead} />
-            {notification.lead ? <LeadDetails title="Repeat enquiry" lead={notification.lead} /> : (
-              <div className="rounded-md border border-slate-200 p-3">
-                <p className="text-xs font-medium text-slate-500">Repeat enquiry (not created)</p>
-                <p className="mt-1 font-medium text-slate-800">{notification.enquiryDetail || "Enquiry blocked by a duplicate rule"}</p>
-                {notification.enquiryPhone && <p className="mt-1 text-sm text-slate-600">{notification.enquiryPhone}</p>}
+            {isAssignment ? (
+              <div className="mt-4">
+                <LeadDetails title="New lead" lead={notification.lead!} />
+              </div>
+            ) : (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <LeadDetails title="Existing lead" lead={notification.matchedLead} />
+                {notification.lead ? <LeadDetails title="Repeat enquiry" lead={notification.lead} /> : (
+                  <div className="rounded-md border border-slate-200 p-3">
+                    <p className="text-xs font-medium text-slate-500">Repeat enquiry (not created)</p>
+                    <p className="mt-1 font-medium text-slate-800">{notification.enquiryDetail || "Enquiry blocked by a duplicate rule"}</p>
+                    {notification.enquiryPhone && <p className="mt-1 text-sm text-slate-600">{notification.enquiryPhone}</p>}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        </article>
-      ))}
+          </article>
+        );
+      })}
     </section>
   );
 }
