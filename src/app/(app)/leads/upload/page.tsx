@@ -24,7 +24,9 @@ export default async function UploadLeadsPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const tab = params.tab === "upload" ? "upload" : "unassigned";
   const requestedPage = /^[1-9]\d{0,5}$/.test(params.queuePage ?? "") ? Number(params.queuePage) : 1;
-  const unassignedWhere = { cacId: null };
+  // Exclude leads an SO added for themselves (Walk-in / Cold Call / Service Reference):
+  // those already have a salesOfficerId and do NOT need CAC assignment.
+  const unassignedWhere = { cacId: null, salesOfficerId: null };
   const [cacs, uploads, unassignedTotal, subSourceCounts] = await Promise.all([
     getActiveCacs(),
     tab === "upload"
