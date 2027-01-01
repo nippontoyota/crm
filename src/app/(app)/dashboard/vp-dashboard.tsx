@@ -26,6 +26,7 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
       orderBy: { id: "desc" },
       select: {
         id: true, name: true, phone: true, branchId: true,
+        source: true, leadSubSource: true,
         salesOfficer: { select: { name: true } },
         salesOfficerId: true, soStatus: true, soReason: true, soDetail: true,
         testDriveDone: true, bookedAt: true, retailedAt: true, model: { select: { name: true } },
@@ -112,6 +113,41 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
     ...(byCluster.get(cid) ?? zero()),
   })).sort((a, b) => a.label.localeCompare(b.label));
 
+  /* ---------- Source-wise ETBR ---------- */
+  const bySource = new Map<string, Etbr>();
+  const subsByParent = new Map<string, Set<string>>();
+  for (const l of leads) {
+    const src = l.source || "Unknown";
+    add(bySource, src, l);
+    if (l.leadSubSource) {
+      const key = `${src} · ${l.leadSubSource}`;
+      add(bySource, key, l);
+      const set = subsByParent.get(src) ?? new Set<string>();
+      set.add(l.leadSubSource);
+      subsByParent.set(src, set);
+    }
+  }
+  const sourceRows: Row[] = [];
+  const sortedSources = [...new Set([...bySource.keys()].filter(k => !k.includes(" · ")))]
+    .sort((a, b) => (bySource.get(b)!.e.length - bySource.get(a)!.e.length) || a.localeCompare(b));
+  for (const src of sortedSources) {
+    const subs = [...(subsByParent.get(src) ?? [])].sort();
+    sourceRows.push({
+      key: src,
+      label: src,
+      sub: subs.length ? `${subs.length} sub-${subs.length === 1 ? "source" : "sources"}` : undefined,
+      ...bySource.get(src)!,
+    });
+    for (const sub of subs) {
+      const key = `${src} · ${sub}`;
+      sourceRows.push({
+        key,
+        label: `    · ${sub}`,
+        ...bySource.get(key)!,
+      });
+    }
+  }
+
   return (
     <DrillProvider leads={drill}>
       <h1 className="text-2xl font-semibold">Welcome, {user.name.split(" ")[0]}</h1>
@@ -138,6 +174,7 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
 
       <EtbrTable title="Cluster wise ETBR" firstColumn="Cluster" subColumn="Branches" rows={clusterRows} empty="No clusters yet." />
       <EtbrTable title="Branch wise ETBR" firstColumn="Branch" subColumn="Cluster" rows={branchRows} empty="No branches yet." />
+      <EtbrTable title="Source wise ETBR" firstColumn="Source" subColumn="Sub-sources" rows={sourceRows} empty="No leads yet." />
       <PendingAssignTable branches={branches} pending={pendingAssign} />
     </DrillProvider>
   );
