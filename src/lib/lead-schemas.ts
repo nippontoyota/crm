@@ -1,7 +1,7 @@
 import { makers } from "./icrop";
 import { z } from "zod";
 import {
-  COLLECT_QUALIFIED_ADDRESS, CUSTOMER_CATEGORIES, CUSTOMER_PROFILES, CUSTOMER_SUBCATEGORIES, FINANCE_OPTIONS, LEAD_CATEGORIES, LEAD_SOURCES,
+  COLLECT_QUALIFIED_ADDRESS, CUSTOMER_CATEGORIES, CUSTOMER_PROFILES, CUSTOMER_SUBCATEGORIES, FINANCE_OPTIONS, LEAD_CATEGORIES,
   LOST_DETAIL_PROMPT, LOST_REASONS, OWNERSHIP_TYPES, PENDING_REASONS, PURCHASE_PLANS, SO_BOOKING_CANCEL_OTHER,
   SO_BOOKING_CANCEL_REASONS, SO_FOLLOW_UP_REASONS, SO_LOST_DETAIL_PROMPT, SO_LOST_REASONS, TEST_DRIVE_TYPES, TITLES,
   TRADE_IN_OPTIONS,
@@ -187,6 +187,6 @@ export const ContactSchema =z.object({
   phone: z.string({ message: "Enter the mobile number" }).trim().min(1, "Enter the mobile number"),
   email: optionalString(z.string().email("Enter a valid email")),
   city: optionalString(z.string().max(60)),
-  source: z.enum(LEAD_SOURCES, { message: "Select the source" }),
+  source: z.string({ message: "Select the source" }).trim().min(1, "Select the source"),
   enquiryNote: optionalString(z.string().max(1000)),
 });
