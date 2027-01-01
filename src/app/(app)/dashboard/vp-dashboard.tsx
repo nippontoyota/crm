@@ -22,9 +22,9 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
       },
     }),
     prisma.lead.findMany({
-      // Every lead in the system (qualified + unqualified). "L" in LETBR counts them all;
-      // "E" onwards is only meaningful once a Sales Officer has it.
-      where: { branchId: { not: null } },
+      // Every lead in the system — even ones still with CAC (no branch yet). "L" counts all;
+      // "E" is the lead once CAC has qualified it (status = QUALIFIED) — that's the "enquiry" by the
+      // i-CROP/TKM convention, so Tele-in leads coming in already qualified count as Enquiries.
       orderBy: { id: "desc" },
       select: {
         id: true, name: true, phone: true, branchId: true,
@@ -45,6 +45,7 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
   ]);
 
   /* ---------- KPI cards ---------- */
+  const qualified = leads.filter((l) => l.status === "QUALIFIED");
   const assigned = leads.filter((l) => l.salesOfficerId);
   const stage = { untouched: 0, followUp: 0, lost: 0, booked: 0, retailed: 0 };
   for (const l of assigned) {
@@ -56,8 +57,8 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
     else stage.retailed++;
   }
   const cards: { label: string; value: number; icon: LucideIcon; href: string; tone?: string }[] = [
-    { label: "All leads (all branches)", value: leads.length, icon: List, href: "/leads" },
-    { label: "Assigned to SO", value: assigned.length, icon: List, href: "/leads?status=QUALIFIED" },
+    { label: "All leads (L)", value: leads.length, icon: List, href: "/leads" },
+    { label: "Enquiries (E · qualified)", value: qualified.length, icon: List, href: "/leads?status=QUALIFIED" },
     { label: "Untouched", value: stage.untouched, icon: CircleDashed, href: "/leads?status=FRESH", tone: stage.untouched ? "text-amber-600" : undefined },
     { label: "Under follow-up", value: stage.followUp, icon: CalendarClock, href: "/leads?status=FOLLOW_UP" },
     { label: "Lost", value: stage.lost, icon: XCircle, href: "/leads?status=LOST" },
@@ -80,12 +81,12 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
   );
 
   /* ---------- LETBR aggregation ---------- */
-  // L: every lead. E onwards: only leads the Sales Officer has in hand.
+  // L: every lead. E: qualified (by CAC). U/T/B/R: only meaningful once the SO has it.
   const add = (map: Map<string, Etbr>, key: string, l: (typeof leads)[number]) => {
     const c = map.get(key) ?? zero();
     c.l.push(l.id);
+    if (l.status === "QUALIFIED") c.e.push(l.id);
     if (l.salesOfficerId) {
-      c.e.push(l.id);
       if ((l.soStatus ?? "FRESH") === "FRESH") c.u.push(l.id);
       if (l.testDriveDone) c.t.push(l.id);
       if (l.bookedAt || l.retailedAt) c.b.push(l.id);
