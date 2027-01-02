@@ -149,7 +149,10 @@ function BookingForm({ leadId, catalog, defaults, onDone }: {
             <input id="pincode" name="pincode" inputMode="numeric" maxLength={6} defaultValue={defaults.pincode} className="input" />
           </Field>
           <Field label="PAN Card no." name="panCard" error={errors.panCard} hint="e.g. ABCDE1234F">
-            <input id="panCard" name="panCard" maxLength={10} defaultValue={defaults.panCard} className="input uppercase" style={{ textTransform: "uppercase" }} />
+            <input id="panCard" name="panCard" maxLength={10} defaultValue={defaults.panCard}
+              autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+              onInput={e => { const t = e.currentTarget; t.value = t.value.toUpperCase(); }}
+              className="input uppercase" style={{ textTransform: "uppercase" }} />
           </Field>
         </div>
 

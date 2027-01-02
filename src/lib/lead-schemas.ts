@@ -155,7 +155,11 @@ export const BookedSchema = z.object({
   secondPhone: optionalString(z.string().max(25)),
   address: z.string().trim().min(3, "Enter the customer address").max(500),
   pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit pincode"),
-  panCard: optionalString(z.string().trim().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter a valid PAN (e.g. ABCDE1234F)")),
+  // Accept any case (mobile keyboards ignore the input's CSS uppercase); normalize before validation.
+  panCard: z.preprocess(
+    v => (typeof v === "string" ? v.trim().toUpperCase() : v),
+    optionalString(z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter a valid PAN (e.g. ABCDE1234F)")),
+  ),
   modelId: z.string().min(1, "Select a model"),
   suffix1Id: z.string().min(1, "Select suffix 1"),
   color1Id: z.string().min(1, "Select colour 1"),
