@@ -36,6 +36,7 @@ const ROLE_VALUE: Record<string, Role> = {
   "Team Leader": "TEAM_LEADER",
   "Sales Manager": "SALES_MANAGER",
   "VP Sales": "VP_SALES",
+  "Cluster Head": "CLUSTER_HEAD",
   "Marketing Agent": "MARKETING_AGENT",
   "Marketing Branch Head": "MARKETING_BRANCH_HEAD",
   "Used Cars": "USED_CARS",

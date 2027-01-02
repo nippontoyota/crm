@@ -5,6 +5,7 @@ import {
   AlertTriangle, CalendarClock, CheckCircle2, Clock, List, Plus, Upload, UserX, XCircle, type LucideIcon,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { startOfMonthIST, startOfTodayIST, startOfTomorrowIST } from "@/lib/dates";
 import { leadScope } from "@/lib/leads";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -23,6 +24,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (user.role === "SALES_OFFICER") return <SoDashboard user={user} params={await searchParams} />;
   if (user.role === "TEAM_LEADER" || user.role === "SALES_MANAGER") return <TeamDashboard user={{ ...user, role: user.role }} />;
   if (user.role === "VP_SALES") return <VpDashboard user={{ ...user, role: user.role }} />;
+  if (user.role === "CLUSTER_HEAD") {
+    const me = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { clusterId: true, cluster: { select: { name: true } } },
+    });
+    if (!me?.clusterId) return (
+      <div className="card mx-auto mt-10 max-w-md p-8 text-center">
+        <h1 className="text-lg font-semibold">No cluster assigned</h1>
+        <p className="mt-2 text-sm text-slate-500">Ask an admin to assign a cluster to your account.</p>
+      </div>
+    );
+    return <VpDashboard user={{ ...user, role: user.role }} clusterId={me.clusterId} clusterName={me.cluster?.name ?? undefined} />;
+  }
   if (user.role === "USED_CARS") {
     const scope = leadScope(user);
     const count = (where: Prisma.LeadWhereInput) => countLeads({ AND: [scope, where] });

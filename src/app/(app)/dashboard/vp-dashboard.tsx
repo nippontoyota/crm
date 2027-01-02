@@ -12,9 +12,17 @@ const merge = (a: Etbr, b: Etbr): Etbr => ({ l: [...a.l, ...b.l], e: [...a.e, ..
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
 /** VP Sales home: same shape as the Sales Manager view, but rolled up branch-wise and cluster-wise across every branch. */
-export async function VpDashboard({ user }: { user: { id: string; name: string; role: "VP_SALES" } }) {
+export async function VpDashboard({ user, clusterId, clusterName }: {
+  user: { id: string; name: string; role: "VP_SALES" | "CLUSTER_HEAD" };
+  /** When set, everything is scoped to this cluster only (used by Cluster Heads). */
+  clusterId?: string;
+  clusterName?: string;
+}) {
+  const branchFilter = clusterId ? { clusterId } : {};
+  const leadBranchFilter = clusterId ? { branch: { clusterId } } : {};
   const [branches, leads, pendingAssign] = await Promise.all([
     prisma.branch.findMany({
+      where: branchFilter,
       orderBy: { name: "asc" },
       select: {
         id: true, name: true,
@@ -22,9 +30,9 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
       },
     }),
     prisma.lead.findMany({
-      // Every lead in the system — even ones still with CAC (no branch yet). "L" counts all;
-      // "E" is the lead once CAC has qualified it (status = QUALIFIED) — that's the "enquiry" by the
-      // i-CROP/TKM convention, so Tele-in leads coming in already qualified count as Enquiries.
+      // Every lead in scope (full system for VP, cluster branches for Cluster Head).
+      // For Cluster Heads we require a branch match since no-branch leads can't be attributed to a cluster.
+      where: clusterId ? leadBranchFilter : undefined,
       orderBy: { id: "desc" },
       select: {
         id: true, name: true, phone: true, branchId: true,
@@ -36,7 +44,10 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
     }),
     // Leads CAC has qualified to a Team Leader, still awaiting a Sales Officer pick.
     prisma.lead.findMany({
-      where: { teamLeaderId: { not: null }, salesOfficerId: null, branchId: { not: null } },
+      where: {
+        teamLeaderId: { not: null }, salesOfficerId: null, branchId: { not: null },
+        ...(clusterId ? leadBranchFilter : {}),
+      },
       select: {
         id: true, branchId: true,
         teamLeader: { select: { id: true, name: true } },
@@ -165,8 +176,9 @@ export async function VpDashboard({ user }: { user: { id: string; name: string; 
       <h1 className="text-2xl font-semibold">Welcome, {user.name.split(" ")[0]}</h1>
       <p className="mt-1 text-sm text-slate-500">
         <span className="font-medium text-slate-700">{ROLE_LABELS[user.role]}</span>
+        {clusterName && <> · {clusterName}</>}
         {" · "}{branches.length} {branches.length === 1 ? "branch" : "branches"}
-        {" · "}{clusterNames.size} {clusterNames.size === 1 ? "cluster" : "clusters"}
+        {!clusterId && <>{" · "}{clusterNames.size} {clusterNames.size === 1 ? "cluster" : "clusters"}</>}
       </p>
 
       <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7">

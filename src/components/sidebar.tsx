@@ -89,6 +89,8 @@ function navFor(role: Role, counts: { due: number; overdue: number; notification
     }
     case "VP_SALES":
       return [{ items: [dashboard, { href: "/leads", label: "All Leads", icon: List, exact: true }] }];
+    case "CLUSTER_HEAD":
+      return [{ items: [dashboard, { href: "/leads", label: "Cluster Leads", icon: List, exact: true }] }];
   }
 }
 

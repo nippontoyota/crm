@@ -24,7 +24,7 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
   const isAdminLike = user.role === "ADMIN" || user.role === "SUB_ADMIN";
   const overview = isAdminLike ? await getAdminLeadOverview() : null;
   const titles: Partial<Record<typeof user.role, string>> = {
-    ADMIN: "All Leads", SUB_ADMIN: "All Leads", MARKETING_AGENT: "My Leads", TEAM_LEADER: "Team Leads", SALES_MANAGER: "Branch Leads", VP_SALES: "All Leads", USED_CARS: "Used Car Leads",
+    ADMIN: "All Leads", SUB_ADMIN: "All Leads", MARKETING_AGENT: "My Leads", TEAM_LEADER: "Team Leads", SALES_MANAGER: "Branch Leads", VP_SALES: "All Leads", CLUSTER_HEAD: "Cluster Leads", USED_CARS: "Used Car Leads",
   };
   const descriptions: Partial<Record<typeof user.role, string>> = {
     ADMIN: "Browse and review every lead in the system.",
@@ -33,6 +33,7 @@ export default async function AllLeadsPage({ searchParams }: { searchParams: Pro
     TEAM_LEADER: "Overdue follow-ups first, then leads awaiting a Sales Officer (oldest first), then the newest assigned leads.",
     SALES_MANAGER: "Every lead of your branch.",
     VP_SALES: "Every lead across every branch and cluster.",
+    CLUSTER_HEAD: "Every lead across the branches in your cluster.",
     USED_CARS: "Trade-in leads CACs have sent to Used Cars, across every branch.",
   };
   const title = titles[user.role] ?? "Leads";

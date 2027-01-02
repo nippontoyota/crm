@@ -21,6 +21,7 @@ enum Role {
   TEAM_LEADER
   SALES_MANAGER
   VP_SALES
+  CLUSTER_HEAD
   USED_CARS
 }
 
@@ -58,6 +59,10 @@ model User {
 
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  /// Cluster this user heads. Only meaningful for CLUSTER_HEAD rows.
+  clusterId String?
+  cluster   Cluster? @relation("ClusterHeads", fields: [clusterId], references: [id], onDelete: SetNull)
 
   /// RTO a Team Leader handles (free text, e.g. "KL-07 Thrissur"). Only meaningful for TEAM_LEADER rows.
   rto String?
@@ -106,6 +111,7 @@ model Cluster {
   name      String   @unique
   createdAt DateTime @default(now())
   branches  Branch[]
+  heads     User[]   @relation("ClusterHeads")
 }
 
 /// Managed lead sources, shown to admins under Settings → Sources. Leads still store the label as text.
