@@ -171,6 +171,13 @@ export async function VpDashboard({ user, clusterId, clusterName }: {
     }
   }
 
+  /* ---------- Model-wise ETBR ---------- */
+  const byModel = new Map<string, Etbr>();
+  for (const l of leads) add(byModel, l.model?.name ?? "Not specified", l);
+  const modelRows: Row[] = [...byModel.entries()]
+    .sort((a, b) => b[1].l.length - a[1].l.length || a[0].localeCompare(b[0]))
+    .map(([name, e]) => ({ key: name, label: name, ...e }));
+
   return (
     <DrillProvider leads={drill}>
       <h1 className="text-2xl font-semibold">Welcome, {user.name.split(" ")[0]}</h1>
@@ -199,6 +206,7 @@ export async function VpDashboard({ user, clusterId, clusterName }: {
       <EtbrTable title="Cluster wise ETBR" firstColumn="Cluster" subColumn="Branches" rows={clusterRows} empty="No clusters yet." />
       <EtbrTable title="Branch wise ETBR" firstColumn="Branch" subColumn="Cluster" rows={branchRows} empty="No branches yet." />
       <EtbrTable title="Source wise ETBR" firstColumn="Source" subColumn="Sub-sources" rows={sourceRows} empty="No leads yet." />
+      <EtbrTable title="Model wise ETBR" firstColumn="Model" rows={modelRows} empty="No leads yet." />
       <PendingAssignTable branches={branches} pending={pendingAssign} />
     </DrillProvider>
   );
