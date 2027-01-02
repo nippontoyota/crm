@@ -161,6 +161,10 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   const soFuBuckets = new Map<string, FuBuckets>();
   const fuZero = (): FuBuckets => ({ untouchedIds: [], f1Ids: [], f2Ids: [], f3Ids: [], f4Ids: [], f5Ids: [] });
   for (const l of leads) {
+    // Skip leads already closed (Booked / Retailed / Lost / Cancelled) — those aren't "untouched",
+    // they're done, and shouldn't fall into the 0-follow-up bucket just because no follow-up was logged.
+    const s = l.soStatus ?? "FRESH";
+    if (s !== "FRESH" && s !== "FOLLOW_UP") continue;
     const soId = l.salesOfficerId!;
     const b = soFuBuckets.get(soId) ?? fuZero();
     const n = followUpCount.get(l.id) ?? 0;
