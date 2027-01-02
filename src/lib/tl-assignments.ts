@@ -17,5 +17,20 @@ export function tlAssignmentsMTD(): Prisma.LeadWhereInput {
 }
 
 export function currentTLLeadsMTD(teamLeaderId: string): Prisma.LeadWhereInput {
-  return { teamLeaderId, ...tlAssignmentsMTD() };
+  const range = { gte: startOfMonthIST(), lt: startOfTomorrowIST() };
+  return {
+    // Every lead currently with the TL or one of their Sales Officers (incl. SO-added walk-ins,
+    // cold calls, service references) that entered the pipeline this month.
+    AND: [
+      { OR: [{ teamLeaderId }, { salesOfficer: { teamLeaderId } }] },
+      {
+        OR: [
+          { qualifiedAt: range },
+          { soAssignedAt: range },
+          { createdAt: range },
+          { activities: { some: { type: "QUALIFIED", reason: TL_ASSIGNED, createdAt: range } } },
+        ],
+      },
+    ],
+  };
 }

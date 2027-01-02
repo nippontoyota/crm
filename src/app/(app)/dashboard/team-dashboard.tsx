@@ -84,7 +84,7 @@ export async function TeamDashboard({ user }: { user: { id: string; name: string
   }
   const cards: { label: string; value: number; icon?: LucideIcon; href: string; tone?: string }[] = [
     ...(isManager ? [] : [{
-      label: "MTD Leads", value: mtd, tone: "text-brand-700", href: "/leads?view=tl-mtd",
+      label: "MTD Enquired", value: mtd, tone: "text-brand-700", href: "/leads?view=tl-mtd",
     }, {
       label: "To assign", value: toAssign, icon: CircleDashed, href: "/leads?toAssign=1",
       tone: toAssign ? "text-amber-600" : undefined,
