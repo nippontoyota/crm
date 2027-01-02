@@ -240,6 +240,15 @@ export async function markLost(_: FormState, fd: FormData): Promise<FormState> {
 
 export async function addLead(_: FormState, fd: FormData): Promise<FormState> {
   const user = await assertRole("ADMIN", "SUB_ADMIN", "CAC", "MARKETING_AGENT", "SALES_OFFICER");
+  // CAC / SO / Admin fill Title + First + Last in Customer Detail; there's no separate Customer Name
+  // field, so derive the lead's display name from those three before validating Contact.
+  if (!String(fd.get("name") ?? "").trim()) {
+    const title = String(fd.get("title") ?? "").trim();
+    const first = String(fd.get("firstName") ?? "").trim();
+    const last = String(fd.get("lastName") ?? "").trim();
+    const composed = [title, first, last].filter(Boolean).join(" ").trim();
+    if (composed) fd.set("name", composed);
+  }
   const contact = ContactSchema.safeParse(Object.fromEntries(fd));
   const errors: Record<string, string> = contact.success ? {} : fieldErrors(contact.error);
   const phone = normalizePhone(fd.get("phone"));

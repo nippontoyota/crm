@@ -52,9 +52,12 @@ export function AddLeadForm({
       <div className="card space-y-4 p-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Customer</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Customer name" name="name" error={fe.name} required>
-            <input id="name" name="name" className="input" />
-          </Field>
+          {/* CAC / Sales Officer / Admin capture Title + First + Last below in Customer Detail; only Marketing Agents need this field. */}
+          {isMarketing && (
+            <Field label="Customer name" name="name" error={fe.name} required>
+              <input id="name" name="name" className="input" />
+            </Field>
+          )}
           <Field label="Mobile number" name="phone" error={fe.phone} required>
             <input id="phone" name="phone" type="tel" inputMode="tel" className="input" placeholder="98765 43210" />
           </Field>
