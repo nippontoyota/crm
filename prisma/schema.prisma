@@ -472,7 +472,7 @@ model LeadActivity {
   lead           Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
   userId         String?
   user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  /// CREATED | ASSIGNED | PENDING | LOST | QUALIFIED | SO_FOLLOW_UP | SO_LOST | BOOKED | BOOKING_CANCELLED | RETAILED | TEST_DRIVE_DONE | TEST_DRIVE_UNDONE
+  /// CREATED | ASSIGNED | PENDING | CAC_FOLLOW_UP | LOST | QUALIFIED | SO_FOLLOW_UP | SO_LOST | BOOKED | BOOKING_CANCELLED | RETAILED | TEST_DRIVE_DONE | TEST_DRIVE_UNDONE
   type           String
   reason         String?
   detail         String?

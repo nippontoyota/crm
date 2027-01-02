@@ -35,7 +35,7 @@ function QualifiedForm({ leadId, options, defaults, today, onDone }: {
   );
 }
 
-function PendingForm({ leadId, today, onDone }: { leadId: number; today: string; onDone: (m?: string) => void }) {
+function PendingForm({ leadId, today, submitLabel, onDone }: { leadId: number; today: string; submitLabel: string; onDone: (m?: string) => void }) {
   const [state, action, pending] = useActionState<FormState, FormData>(markPending, undefined);
   useDone(state, onDone);
   const fe = state?.fieldErrors ?? {};
@@ -54,7 +54,7 @@ function PendingForm({ leadId, today, onDone }: { leadId: number; today: string;
           <input id="nextFollowUp" name="nextFollowUp" type="date" min={today} className="input" />
         </Field>
       </div>
-      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel="Save as Pending" />
+      <DrawerFooter onCancel={() => onDone()} pending={pending} submitLabel={submitLabel} />
     </form>
   );
 }
@@ -123,8 +123,8 @@ export function LeadActions({
         </Drawer>
       )}
       {open === "pending" && (
-        <Drawer title="Mark as Pending" subtitle={leadName} onClose={() => setOpen(null)}>
-          <PendingForm leadId={leadId} today={today} onDone={done} />
+        <Drawer title={showQualified ? "Mark as Pending" : "Pending follow-up (stays Qualified)"} subtitle={leadName} onClose={() => setOpen(null)}>
+          <PendingForm leadId={leadId} today={today} submitLabel={showQualified ? "Save as Pending" : "Save follow-up"} onDone={done} />
         </Drawer>
       )}
       {open === "lost" && (

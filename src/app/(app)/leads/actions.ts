@@ -191,22 +191,27 @@ export async function markUsedCar(_: FormState, fd: FormData): Promise<FormState
 
 export async function markPending(_: FormState, fd: FormData): Promise<FormState> {
   const leadId = Number(fd.get("leadId"));
-  const { user } = await assertCanAct(leadId);
+  const { user, lead } = await assertCanAct(leadId);
   const parsed = PendingSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { reason, remarks, nextFollowUp } = parsed.data;
   const nextFollowUpAt = fromDateInput(nextFollowUp);
   const now = new Date();
+  // A Qualified lead is already with the sales team: a pending call only reschedules the
+  // CAC's follow-up. It is logged under its own type so reports don't count it as Pending.
+  const qualified = lead.status === "QUALIFIED";
 
   await prisma.$transaction([
     prisma.lead.update({
       where: { id: leadId },
-      data: { status: "PENDING", pendingReason: reason, lastRemarks: remarks ?? null, nextFollowUpAt, lastActionAt: now, lostReason: null, lostDetail: null },
+      data: qualified
+        ? { lastRemarks: remarks ?? undefined, nextFollowUpAt, lastActionAt: now }
+        : { status: "PENDING", pendingReason: reason, lastRemarks: remarks ?? null, nextFollowUpAt, lastActionAt: now, lostReason: null, lostDetail: null },
     }),
-    prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "PENDING", reason, remarks, nextFollowUpAt } }),
+    prisma.leadActivity.create({ data: { leadId, userId: user.id, type: qualified ? "CAC_FOLLOW_UP" : "PENDING", reason, remarks, nextFollowUpAt } }),
   ]);
   revalidateLeads(leadId);
-  return { ok: true, message: `${leadNo(leadId)} marked Pending` };
+  return { ok: true, message: qualified ? `${leadNo(leadId)} follow-up saved. Lead stays Qualified.` : `${leadNo(leadId)} marked Pending` };
 }
 
 export async function markLost(_: FormState, fd: FormData): Promise<FormState> {

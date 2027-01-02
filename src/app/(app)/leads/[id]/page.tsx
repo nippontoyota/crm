@@ -22,6 +22,7 @@ const ACTIVITY_LABEL: Record<string, { label: string; color: string }> = {
   CREATED: { label: "Lead created", color: "bg-slate-400" },
   ASSIGNED: { label: "Assigned to CAC", color: "bg-sky-500" },
   PENDING: { label: "Pending", color: "bg-amber-500" },
+  CAC_FOLLOW_UP: { label: "Follow-up (CAC)", color: "bg-amber-500" },
   LOST: { label: "Lost", color: "bg-red-500" },
   QUALIFIED: { label: "Qualified", color: "bg-emerald-500" },
   SO_FOLLOW_UP: { label: "Follow-up (Sales)", color: "bg-amber-500" },
